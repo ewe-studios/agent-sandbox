@@ -142,18 +142,33 @@ PROGRAM
 agent_sandbox run --driver firecracker -- /bin/sh -c "$(cat ./hello)" &lt;/dev/null</code></pre>
         <pre class="output"><code>Hello from your program.</code></pre>
 
-        <h4>Package the program with a Sandboxfile</h4>
-        <p><strong>Unreleased ADD support.</strong> The v0.0.8 release exposes <code>image build</code>, but its guest cannot complete <code>ADD</code>.</p>
-        <p>The following recipe assumes a prepared Linux root file tree at <code>./rootfs</code>. It must match the Firecracker guest architecture and contain <code>/bin/sh</code>.</p>
-        <pre><code>agent_sandbox image create --from-dir ./rootfs --size-mib 512 --tag guide-base
-cat &gt; Sandboxfile &lt;&lt;'SANDBOXFILE'
+        <h4>Build an Alpine guest from an empty directory</h4>
+        <p>Use the v0.0.8 command on an x86-64 Linux Firecracker host with Docker Engine. Run this block in an empty directory after the Firecracker quickstart.</p>
+        <pre><code>mkdir rootfs context
+container=$(docker create --platform linux/amd64 alpine:3.22)
+docker export "$container" | tar -xf - -C rootfs
+docker rm "$container"
+agent_sandbox image create --from-dir rootfs --size-mib 512 --tag guide-base
+cat &gt; context/Sandboxfile &lt;&lt;'SANDBOXFILE'
+FROM image:guide-base
+CMD ["/bin/sh"]
+SANDBOXFILE
+agent_sandbox image build --tag guide-alpine context
+agent_sandbox run --driver firecracker --image guide-alpine -- /bin/sh -c 'uname -m'</code></pre>
+        <pre class="output"><code>x86_64</code></pre>
+        <p>The exported guest contains an executable BusyBox and a <code>/bin/sh</code> symbolic link. Docker exports the Linux files. Agent Sandbox creates and boots the native ext4 image.</p>
+        <h4>Package your program with a Sandboxfile</h4>
+        <p><strong>Developer preview.</strong> Use matching source host and guest programs for <code>ADD</code>. The v0.0.8 guest returns an error for this step.</p>
+        <p>Create the <code>hello</code> program from the first block here. Use the <code>guide-base</code> image and the <code>context</code> directory from the preceding block.</p>
+        <pre><code>cp hello context/hello
+cat &gt; context/Sandboxfile &lt;&lt;'SANDBOXFILE'
 FROM image:guide-base
 ADD --mode 0755 hello /usr/local/bin/hello
 CMD ["/usr/local/bin/hello"]
 SANDBOXFILE
-agent_sandbox image build --tag guide-program .
+agent_sandbox image build --tag guide-program context
 agent_sandbox run --driver firecracker --image guide-program -- /usr/local/bin/hello</code></pre>
-        <p>With a release that supports ADD, the packaged program prints the same reply.</p>
+        <pre class="output"><code>Hello from your program.</code></pre>
         <p><a href="https://github.com/ewe-studios/ewe_platform/issues/1666">Released Sandboxfile limitation</a></p>
       </section>
     </section>
