@@ -12,8 +12,8 @@
     <a class="brand" href="./">Agent Sandbox</a>
     <nav aria-label="Guide">
       <a href="#install">Install</a>
-      <a href="#sample">Firecracker</a>
       <a href="#local">Local control</a>
+      <a href="#sample">Firecracker</a>
       <a href="#build">Kernels and images</a>
       <a href="#cloudflare">Cloudflare</a>
     </nav>
@@ -47,60 +47,21 @@ agent_sandbox --help</code></pre>
       <p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47966438943">Installer checks on all four package targets</a></p>
     </section>
 
-    <section id="sample">
-      <h2>Try Firecracker</h2>
-      <p>Use an x86-64 Linux host. Check that your account can open <code>/dev/kvm</code> and <code>/dev/net/tun</code> for reading and writing and create a user and network namespace.</p>
-      <pre><code>test -r /dev/kvm &amp;&amp; test -w /dev/kvm
-test -r /dev/net/tun &amp;&amp; test -w /dev/net/tun
-unshare -Urn true
-curl -fsSLo sandbox-release-sample.sh https://raw.githubusercontent.com/ewe-studios/ewe_platform/0d95ae3838e6dd08653b2bf3854bb82bc9ec2969/ci/sandbox-release-sample.sh
-bash sandbox-release-sample.sh</code></pre>
-      <p>The script prepares a temporary cache and installs the pinned Firecracker tool and the embedded Linux guest command. The released binary downloads the default kernel and root filesystem, then boots the guest. The script checks the exact reply and removes its temporary files.</p>
-      <pre class="output"><code>Hello from a Firecracker guest.</code></pre>
-      <p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47966438943/job/147141495207">Verified Linux boot and output</a></p>
-    </section>
-
-    <section id="control">
-      <h2>Where commands run</h2>
-      <dl class="flow">
-        <div><dt>Client</dt><dd>Send a request with <code>agent_sandbox</code>. For remote requests, supply the control plane address and a protected caller token.</dd></div>
-        <div><dt>Control plane</dt><dd>Select an execution driver and manage the sandbox lifecycle. Use <code>run</code> for a one-shot local command or <code>serve</code> for a persistent native control plane.</dd></div>
-        <div><dt>Linux guest</dt><dd>The sandbox slave starts commands and returns their output. The driver owns the VM or container boundary.</dd></div>
-      </dl>
-    </section>
-
     <section class="guide-group" id="local" aria-labelledby="local-title">
       <h2 id="local-title">Run locally</h2>
-      <p>Start a private slave on Linux, or let the host control plane manage a Docker container.</p>
+      <p>Start a host control plane to create and manage a local sandbox. The selected driver starts the guest slave for you.</p>
       <nav aria-label="Run locally">
-        <a href="#same-host">Call a slave on the same host</a>
         <a href="#docker">Manage Docker container slaves</a>
+        <a href="#same-host">Call a slave on the same host</a>
       </nav>
-      <section id="same-host" aria-labelledby="same-host-title"><h3 id="same-host-title">Call a slave on the same host</h3>
-<p>Use the Linux release with Bash, curl, and Python 3. Confirm <code>agent_sandbox slave --help</code> works.</p>
-<p><code>slave</code> exposes the guest protocol. <code>serve</code> exposes the management service. The CLI has no command to attach to a standalone slave.</p>
-<p>Run the slave in the foreground as an unprivileged user. It listens on a private Unix socket. Press Ctrl-C to stop it and remove the temporary directory.</p>
-<pre><code>(
-  umask 077
-  run=$(mktemp -d)
-  trap &#x27;rm -rf -- &quot;$run&quot;&#x27; EXIT
-  trap &#x27;exit 130&#x27; INT
-  printf &#x27;Slave socket: %s/slave.sock\n&#x27; &quot;$run&quot;
-  agent_sandbox slave --listen &quot;unix:$run/slave.sock&quot; --plain-root /
-)</code></pre>
-<p>Socket access permits commands with the slave user's privileges. The <a href="./host-slave.sh">guest protocol test</a> exercises Info, Prepare, and Exec for developers.</p>
-<p>The plain root does not provide virtual machine or container isolation. The selected work directory and message limits do not restrict a program to that directory.</p>
-<p>The Linux slave also accepts a Transmission Control Protocol (TCP) listener. The guest service does not apply the management bearer token. Loopback limits the connection to this host. Other users on this host can still connect. Use the private Unix socket on a shared host.</p>
-<p>Virtual sockets connect supported virtual machines to their hosts. The driver manages that link. The management service offers Unix sockets and TCP with its own caller authentication.</p>
-</section>
-<section id="docker" aria-labelledby="docker-title"><h3 id="docker-title">Manage Docker container slaves</h3>
+      <section id="docker" aria-labelledby="docker-title"><h3 id="docker-title">Manage Docker container slaves</h3>
 <p>Use a Linux host with Docker Engine running. Give the execution user access to the trusted Engine. Use the native Linux release and a static Linux slave that matches the Engine architecture.</p>
 <p>Point <code>EWE_SANDBOX_SLAVE</code> at the Linux guest executable. The example uses the embedded guest in the native Linux release cache.</p>
 <pre><code>arch=$(uname -m)
 cache=${EWE_SANDBOX_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ewe-sandbox}
 export EWE_SANDBOX_SLAVE=&quot;$cache/tools/guest/$arch/agent_sandbox&quot;
 test -x &quot;$EWE_SANDBOX_SLAVE&quot;</code></pre>
-<p>Start the management service on a separate private socket. Create a Docker sandbox, run a command, and stop it.</p>
+<p>Start the management service on a private socket. Create a sandbox with the Docker driver, then use the returned sandbox identifier to run a command and stop it.</p>
 <pre><code>docker info
 docker pull alpine:3.22
 (
@@ -142,6 +103,45 @@ docker pull alpine:3.22
 <p>With Docker Desktop on macOS, file sharing cannot carry this Unix link. Use a Linux Docker host or the documented TCP slave link with <code>--network host</code>.</p>
 <p>The Docker socket grants full control of the Engine. Keep it away from the sandbox workload. Use a dedicated Engine for stronger separation.</p>
 <p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/docs/sandbox.md#use-docker">Docker installation and macOS transport</a> · <a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/infrastructure/sandbox_control_image/README.md">Run the control plane in a container</a></p></section>
+<section id="same-host" aria-labelledby="same-host-title"><h3 id="same-host-title">Start a standalone Linux slave</h3>
+<p>The v0.0.8 release has no managed driver for a bare host process. Use this standalone guest service only when you need the low-level Linux slave endpoint.</p>
+<p><code>slave</code> exposes the guest protocol. <code>serve</code> exposes the management service. The CLI has no command to attach to a standalone slave.</p>
+<p>Run the slave in the foreground as an unprivileged user. It listens on a private Unix socket. Press Ctrl-C to stop it and remove the temporary directory.</p>
+<pre><code>(
+  umask 077
+  run=$(mktemp -d)
+  trap &#x27;rm -rf -- &quot;$run&quot;&#x27; EXIT
+  trap &#x27;exit 130&#x27; INT
+  printf &#x27;Slave socket: %s/slave.sock\n&#x27; &quot;$run&quot;
+  agent_sandbox slave --listen &quot;unix:$run/slave.sock&quot; --plain-root /
+)</code></pre>
+<p>Socket access permits commands with the slave user's privileges. The <a href="./host-slave.sh">guest protocol test</a> exercises Info, Prepare, and Exec for developers.</p>
+<p>The plain root does not provide virtual machine or container isolation. The selected work directory and message limits do not restrict a program to that directory.</p>
+<p>The Linux slave also accepts a Transmission Control Protocol (TCP) listener. The guest service does not apply the management bearer token. Loopback limits the connection to this host. Other users on this host can still connect. Use the private Unix socket on a shared host.</p>
+<p>Virtual sockets connect supported virtual machines to their hosts. The driver manages that link. The management service offers Unix sockets and TCP with its own caller authentication.</p>
+</section>
+    </section>
+
+    <section id="sample">
+      <h2>Try Firecracker</h2>
+      <p>Use an x86-64 Linux host. Check that your account can open <code>/dev/kvm</code> and <code>/dev/net/tun</code> for reading and writing and create a user and network namespace.</p>
+      <pre><code>test -r /dev/kvm &amp;&amp; test -w /dev/kvm
+test -r /dev/net/tun &amp;&amp; test -w /dev/net/tun
+unshare -Urn true
+curl -fsSLo sandbox-release-sample.sh https://raw.githubusercontent.com/ewe-studios/ewe_platform/0d95ae3838e6dd08653b2bf3854bb82bc9ec2969/ci/sandbox-release-sample.sh
+bash sandbox-release-sample.sh</code></pre>
+      <p>The script prepares a temporary cache and installs the pinned Firecracker tool and the embedded Linux guest command. The released binary downloads the default kernel and root filesystem, then boots the guest. The script checks the exact reply and removes its temporary files.</p>
+      <pre class="output"><code>Hello from a Firecracker guest.</code></pre>
+      <p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47966438943/job/147141495207">Verified Linux boot and output</a></p>
+    </section>
+
+    <section id="control">
+      <h2>Where commands run</h2>
+      <dl class="flow">
+        <div><dt>Client</dt><dd>Send a request with <code>agent_sandbox</code>. For remote requests, supply the control plane address and a protected caller token.</dd></div>
+        <div><dt>Control plane</dt><dd>Select an execution driver and manage the sandbox lifecycle. Use <code>run</code> for a one-shot local command or <code>serve</code> for a persistent native control plane.</dd></div>
+        <div><dt>Linux guest</dt><dd>The sandbox slave starts commands and returns their output. The driver owns the VM or container boundary.</dd></div>
+      </dl>
     </section>
 
     <section class="guide-group" id="build" aria-labelledby="build-title">
