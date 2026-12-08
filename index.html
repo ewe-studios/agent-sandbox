@@ -36,7 +36,7 @@
           <div><dt><a href="#docker">Run a slave in Docker</a></dt><dd>Start a host control plane, create a Docker guest, and run a command in it.</dd></div>
           <div><dt><a href="#sample">Try Firecracker</a></dt><dd>Check the Linux host and boot a guest that prints a reply.</dd></div>
           <div><dt><a href="#kernel">Check Kernelfile support</a></dt><dd>See when the release will support building and exporting a Linux kernel from a recipe.</dd></div>
-          <div><dt><a href="#guest">Create a guest image</a></dt><dd>Format a prepared root file tree as ext4 and check the release status of Sandboxfile ADD.</dd></div>
+          <div><dt><a href="#guest">Run your own program</a></dt><dd>Run a shell program with the stable release and see how a Sandboxfile can package it.</dd></div>
           <div><dt><a href="#accounts">Set up Cloudflare access</a></dt><dd>Prepare the account credentials and the caller token for the private control plane.</dd></div>
           <div><dt><a href="#deployment">Deploy the Cloudflare demo</a></dt><dd>Start the private control plane and its Linux container.</dd></div>
           <div><dt><a href="#turn">Run the agent program example</a></dt><dd>Send a request to a selected container and read the streamed reply.</dd></div>
@@ -163,7 +163,7 @@ curl -fsSL https://ewe-studios.github.io/agent-sandbox/sandbox-release-sample.sh
       <nav aria-label="Build kernels and guest images">
         <a href="#source">Check release support</a>
         <a href="#kernel">Kernelfile release status</a>
-        <a href="#guest">Create an ext4 guest image</a>
+        <a href="#guest">Run your own program in a sandbox</a>
       </nav>
       <section id="source" aria-labelledby="source-title">
         <h3 id="source-title">Check release support</h3>
@@ -177,12 +177,27 @@ curl -fsSL https://ewe-studios.github.io/agent-sandbox/sandbox-release-sample.sh
         <p>Use the <a href="#sample">Firecracker quickstart</a> to boot with the released command's default kernel.</p>
       </section>
       <section id="guest" aria-labelledby="guest-title">
-        <h3 id="guest-title">Create an ext4 guest image</h3>
-        <p>Use an installed command and an ext4 formatter. Prepare a readable Linux root file tree for the guest architecture in <code>./rootfs</code>.</p>
-        <p>Copy any custom files into that tree with their required permissions before you create the image. Set the image size to fit the tree.</p>
-        <pre><code>agent_sandbox image create --from-dir ./rootfs --size-mib 512 --tag guide-guest
-agent_sandbox image list</code></pre>
-        <p>Version v0.0.8 exposes <code>image build</code>. Its released guest cannot complete the Sandboxfile <code>ADD</code> step. The fixed step and portable disk export require a later release.</p>
+        <h3 id="guest-title">Run your own program in a sandbox</h3>
+        <p>Complete the <a href="#sample">Firecracker quickstart</a> on x86-64 Linux. The released command can run this shell program with its default guest image.</p>
+        <pre><code>cat &gt; hello &lt;&lt;'PROGRAM'
+#!/bin/sh
+printf '%s\n' 'Hello from your program.'
+PROGRAM
+agent_sandbox run --driver firecracker -- /bin/sh -c "$(cat ./hello)" &lt;/dev/null</code></pre>
+        <pre class="output"><code>Hello from your program.</code></pre>
+
+        <h4>Package the program with a Sandboxfile</h4>
+        <p><strong>Unreleased ADD support.</strong> The v0.0.8 release exposes <code>image build</code>, but its guest cannot complete <code>ADD</code>.</p>
+        <p>The following recipe assumes a prepared Linux root file tree at <code>./rootfs</code>. It must match the Firecracker guest architecture and contain <code>/bin/sh</code>.</p>
+        <pre><code>agent_sandbox image create --from-dir ./rootfs --size-mib 512 --tag guide-base
+cat &gt; Sandboxfile &lt;&lt;'SANDBOXFILE'
+FROM image:guide-base
+ADD --mode 0755 hello /usr/local/bin/hello
+CMD ["/usr/local/bin/hello"]
+SANDBOXFILE
+agent_sandbox image build --tag guide-program .
+agent_sandbox run --driver firecracker --image guide-program -- /usr/local/bin/hello</code></pre>
+        <p>With a release that supports ADD, the packaged program prints the same reply.</p>
         <p><a href="https://github.com/ewe-studios/ewe_platform/issues/1666">Released Sandboxfile limitation</a></p>
       </section>
     </section>
