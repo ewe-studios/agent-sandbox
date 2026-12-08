@@ -56,6 +56,9 @@ jobs:
           mkdir -p "$HOME"
           curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash
           export PATH="$HOME/.local/bin:$PATH"
+          agent_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello |
+            tee "$RUNNER_TEMP/docker-reply"
+          grep -Fx hello "$RUNNER_TEMP/docker-reply"
           agent_sandbox doctor --driver-order firecracker | tee "$RUNNER_TEMP/doctor"
           grep -Fx 'firecracker: ok' "$RUNNER_TEMP/doctor"
           agent_sandbox run --driver firecracker -- /bin/echo 'Hello from a Firecracker guest.' |
