@@ -1,0 +1,46 @@
+name: Verify the public Firecracker quickstart
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firecracker-quickstart-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  firecracker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Enable the Firecracker devices
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+          if [[ ! -e /dev/net/tun ]]; then
+            sudo mkdir -p /dev/net
+            sudo mknod /dev/net/tun c 10 200
+          fi
+          sudo chmod a+rw /dev/net/tun
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          unshare -Urn true
+      - name: Install the published release and run the public sample
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/quickstart-home"
+          export SHELL=/bin/bash
+          mkdir -p "$HOME"
+          curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash
+          export PATH="$HOME/.local/bin:$PATH"
+          agent_sandbox doctor --driver-order firecracker | tee "$RUNNER_TEMP/doctor"
+          grep -Fx 'firecracker: ok' "$RUNNER_TEMP/doctor"
+          curl -fsSL https://ewe-studios.github.io/agent-sandbox/sandbox-release-sample.sh | bash |
+            tee "$RUNNER_TEMP/reply"
+          grep -Fx 'Hello from a Firecracker guest.' "$RUNNER_TEMP/reply"
+          test -z "$(find /tmp -maxdepth 1 -name 'agent-sample-*' -print -quit)"

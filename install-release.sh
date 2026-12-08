@@ -7,8 +7,10 @@ usage() {
 }
 tag=
 bin_dir=
+run_sample=
 while (($#)); do
     case "$1" in
+        --run-firecracker-sample) run_sample=1; shift ;;
         --help|-h) usage; exit 0 ;;
         --tag|--bin-dir)
             if (($# < 2)) || [[ -z "$2" || "$2" == --* ]]; then usage >&2; exit 2; fi
@@ -36,7 +38,7 @@ for tool in "$python" curl; do
     if ! command -v "$tool" >/dev/null 2>&1; then printf 'Install %s and retry.\n' "$tool" >&2; exit 1; fi
 done
 
-"$python" - "$tag" "$bin_dir" "$target" "$extension" "$HOME" <<'PY'
+"$python" - "$tag" "$bin_dir" "$target" "$extension" "$HOME" "$run_sample" <<'PY'
 import hashlib
 import json
 import os
@@ -50,16 +52,28 @@ import tarfile
 import tempfile
 from urllib.parse import quote
 
-tag, bin_dir, target, extension, home_dir = sys.argv[1:]
+tag, bin_dir, target, extension, home_dir, run_sample = sys.argv[1:]
 repo = "ewe-studios/ewe_platform"
 api = f"https://api.github.com/repos/{repo}/releases"
 curl = ["curl", "--fail", "--silent", "--show-error", "--location",
         "--proto", "=https", "--proto-redir", "=https", "--retry", "2"]
 
 def api_get(url):
-    return json.loads(subprocess.check_output(
-        [*curl, "--header", "Accept: application/vnd.github+json", url]
-    ))
+    api_prefix = f"https://api.github.com/repos/{repo}/"
+    if not url.startswith(api_prefix):
+        raise ValueError("Unexpected GitHub API URL")
+    command = [*curl, "--header", "Accept: application/vnd.github+json"]
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    config = None
+    if token:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+            raise ValueError("Invalid GitHub API token format")
+        # Keep the credential off the command line and do not follow redirects.
+        command.remove("--location")
+        command.extend(("--config", "-"))
+        header = json.dumps("Authorization: Bearer " + token)
+        config = f"header = {header}\n".encode()
+    return json.loads(subprocess.check_output([*command, url], input=config))
 
 def package(release):
     if release.get("draft"):
@@ -78,7 +92,7 @@ def package(release):
     urls = [assets[archive], assets[archive + ".sha256"]]
     if not all(url.startswith(prefix) for url in urls):
         raise ValueError("Unexpected GitHub asset URL")
-    return (release.get("published_at") or "", release_tag, archive, urls)
+    return (release.get("published_at") or "", release_tag, archive, urls, release["assets"])
 
 def configure_path(destination):
     shell = Path(os.environ.get("SHELL") or "bash").name
@@ -118,11 +132,57 @@ def configure_path(destination):
         with profile.open("ab") as config_file:
             config_file.write(("\n" + entry).encode())
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+def sample_release(release_tag, assets):
+    name = "run-firecracker-sample.sh"
+    asset = next((asset for asset in assets if asset["name"] == name), None)
+    if asset is None:
+        if release_tag == "agent_sandbox-v0.0.8":
+            return
+        raise ValueError("The selected sandbox release has no Firecracker sample script.")
+    url = asset["browser_download_url"]
+    prefix = f"https://github.com/{repo}/releases/download/"
+    digest = asset.get("digest") or ""
+    if not url.startswith(prefix) or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+        raise ValueError("The Firecracker sample requires an official asset and SHA-256 digest.")
+    with tempfile.TemporaryDirectory() as scratch:
+        script = Path(scratch) / name
+        subprocess.run([*curl, "--output", str(script), url], check=True)
+        if sha256_file(script) != digest[len("sha256:"):]:
+            raise ValueError("Firecracker sample checksum mismatch")
+        outcome = subprocess.run(["bash", str(script)])
+        sys.exit(outcome.returncode if outcome.returncode >= 0 else 128 - outcome.returncode)
+
+def run_legacy_sample(executable):
+    message = "Hello from a Firecracker guest."
+    with tempfile.TemporaryDirectory(prefix="agent-sample-", dir="/tmp") as state:
+        environment = os.environ.copy()
+        environment["EWE_SANDBOX_STATE_DIR"] = state
+        environment.pop("EWE_SANDBOX_CONNECT", None)
+        environment.pop("EWE_SANDBOX_TOKEN", None)
+        environment.pop("GH_TOKEN", None)
+        environment.pop("GITHUB_TOKEN", None)
+        reply = subprocess.check_output([
+            str(executable), "run", "--driver", "firecracker", "--",
+            "/usr/bin/printf", "%s\n", message,
+        ], env=environment, stdin=subprocess.DEVNULL)
+    if reply != (message + "\n").encode():
+        raise ValueError("The guest returned an unexpected reply.")
+    print(message)
+
 try:
+    if run_sample and target != "x86_64-unknown-linux-gnu":
+        raise ValueError("The released Firecracker sample requires an AMD64 Linux host.")
     if tag:
         chosen = package(api_get(f"{api}/tags/{quote(tag, safe='')}"))
     else:
-        chosen = None
+        candidates = []
         page = 1
         while True:
             releases = api_get(f"{api}?per_page=100&page={page}")
@@ -132,17 +192,26 @@ try:
                 if release.get("prerelease"):
                     continue
                 candidate = package(release)
-                if candidate and (chosen is None or candidate[0] > chosen[0]):
-                    chosen = candidate
+                if candidate:
+                    candidates.append(candidate)
             if len(releases) < 100:
                 break
             page += 1
+        chosen = None
+        for candidate in sorted(candidates, key=lambda entry: entry[0], reverse=True):
+            release_ref = quote(candidate[1], safe="")
+            ancestry = api_get(f"https://api.github.com/repos/{repo}/compare/{release_ref}...master")
+            if ancestry.get("status") in ("ahead", "identical"):
+                chosen = candidate
+                break
 
     if chosen is None:
         scope = f"on release {tag}" if tag else "on any stable release"
         raise ValueError(f"No sandbox archive and checksum for {target} {scope}.")
 
-    _, release_tag, archive_name, urls = chosen
+    _, release_tag, archive_name, urls, assets = chosen
+    if run_sample:
+        sample_release(release_tag, assets)
     executable = "agent_sandbox" + extension
     destination = Path(bin_dir).expanduser().absolute()
     if any(character in str(destination) for character in ("\n", "\r")) or (not extension and ":" in str(destination)):
@@ -156,11 +225,7 @@ try:
         if (len(fields) != 2 or len(fields[0]) != 64
                 or fields[1].lstrip("*") != archive_name):
             raise ValueError("Invalid sandbox checksum file")
-        digest = hashlib.sha256()
-        with archive.open("rb") as source:
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                digest.update(chunk)
-        if digest.hexdigest() != fields[0].lower():
+        if sha256_file(archive) != fields[0].lower():
             raise ValueError("Sandbox archive checksum mismatch")
 
         directory = archive_name[:-len(".tar.gz")]
@@ -174,14 +239,18 @@ try:
             ]
             if len(files) != 1 or not files[0].isreg() or files[0].name != expected:
                 raise ValueError("Expected one regular sandbox executable in the archive")
-            destination.mkdir(parents=True, exist_ok=True)
-            with tempfile.TemporaryDirectory(dir=destination) as staging:
+            staging_parent = scratch if run_sample else destination
+            Path(staging_parent).mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=staging_parent) as staging:
                 staged = Path(staging) / executable
                 with tar.extractfile(files[0]) as source, staged.open("wb") as output:
                     shutil.copyfileobj(source, output)
                 staged.chmod(0o755)
                 if target == "aarch64-apple-darwin":
                     subprocess.run(["codesign", "--verify", "--strict", str(staged)], check=True)
+                if run_sample:
+                    run_legacy_sample(staged)
+                    sys.exit(0)
                 os.replace(staged, destination / executable)
     installed = destination / executable
     configure_path(destination)
