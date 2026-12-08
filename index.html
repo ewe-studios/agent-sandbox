@@ -178,13 +178,55 @@ token="$HOME/.ewe-sandbox-client/worker-token"
 agent_sandbox list --connect "$worker_url" --token-file "$token"</code></pre>
       <p>Set <code>worker_url</code> to the address of your deployed service. To provision the Worker with Wrangler, follow the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.8/infrastructure/sandbox_worker/README.md#deploy">tagged Worker deployment guide</a>.</p>
       <nav aria-label="Run a Cloudflare container">
+        <a href="#generic-cloudflare">Deploy two custom workloads</a>
         <a href="#accounts">Set up the account and credentials</a>
         <a href="#deployment">Build and deploy the private model demo</a>
         <a href="#turn">Run an agent turn in a selected container</a>
         <a href="#protected">Check the separate bearer-token control plane</a>
         <a href="#cleanup">Remove the disposable deployment</a>
       </nav>
-      <section id="accounts" aria-labelledby="accounts-title"><h3 id="accounts-title">Set up the account and credentials</h3>
+            <section id="generic-cloudflare" aria-labelledby="generic-cloudflare-title">
+        <h3 id="generic-cloudflare-title">Deploy two custom Cloudflare workloads</h3>
+        <p>Use this example to run your own programs. The greeting and report workloads each have a Sandboxfile and a shell program. They share a Worker bundle and a Dockerfile. Each named deployment has a different Worker address, container image, and sandbox token. It uses the sandbox control service and needs no model account or keys.</p>
+        <p>Use matching source commands for this developer preview. Prepare an Ubuntu AMD64 build host with Firecracker and Docker Engine. Follow the source setup to create the base image and build the Worker bundle. The build uses the Kernel-based Virtual Machine (KVM) device on the Ubuntu host. The resulting Cloudflare workload runs in a Linux container.</p>
+        <p>From the platform checkout, build the matching host and guest commands. The build needs Rust, <code>protoc</code>, <code>jq</code>, <code>debootstrap</code>, and the Ubuntu ext4 tools. Enable <code>/dev/kvm</code> and <code>/dev/net/tun</code> using the Firecracker host instructions in the source guide.</p>
+        <pre><code>cargo build --locked -p foundation_sandbox --profile uat \
+  --features cli,images,installer,deploy-cloudflare-cli --bin agent_sandbox
+rustup target add x86_64-unknown-linux-musl
+RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" cargo build --locked \
+  -p foundation_sandbox --target x86_64-unknown-linux-musl --profile agent \
+  --no-default-features --features cli,slave --bin agent_sandbox
+target=$(cargo metadata --locked --no-deps --format-version 1 | jq -r .target_directory)
+export PATH="$target/uat:$PATH"
+export EWE_SANDBOX_SLAVE="$target/x86_64-unknown-linux-musl/agent/agent_sandbox"
+work=$(mktemp -d)
+export EWE_SANDBOX_CACHE_DIR="$work/cache"
+export EWE_SANDBOX_STATE_DIR="$work/state"
+export EWE_SANDBOX_DRIVERS=firecracker
+agent_sandbox install --driver firecracker
+sudo debootstrap --variant=minbase --include=ca-certificates \
+  --keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg \
+  noble "$work/root" https://archive.ubuntu.com/ubuntu/
+cli=$(command -v agent_sandbox)
+sudo env EWE_SANDBOX_CACHE_DIR="$EWE_SANDBOX_CACHE_DIR" "$cli" \
+  image create --from-dir "$work/root" --size-mib 512 --tag cloudflare-project-base
+sudo chown -R "$(id -u):$(id -g)" "$EWE_SANDBOX_CACHE_DIR"
+examples/cf-sandbox-project/build-context.sh "$work/workloads"</code></pre>
+        <p>Build the Worker bundle in the same checkout. Keep the generated JavaScript and WebAssembly files together.</p>
+        <pre><code>rustup target add wasm32-unknown-unknown
+cargo install --locked worker-build
+(cd infrastructure/sandbox_worker &amp;&amp; worker-build --release)
+bundle="$PWD/infrastructure/sandbox_worker/build/index.js"</code></pre>
+        <p>Load <code>CLOUDFLARE_ACCOUNT_ID</code> and a scoped <code>CLOUDFLARE_API_TOKEN</code> in the deployment shell. Enable Workers and Containers with a <code>workers.dev</code> subdomain. Run the disposable preview check after these steps.</p>
+        <pre><code>examples/cf-sandbox-project/verify-preview.sh "$work/workloads" "$bundle"</code></pre>
+        <p>Each Sandboxfile adds its program with executable permissions. The first script checks the exported ext4 disk checksum and extracts the program with <code>debugfs</code>. Docker packages that file and the Linux AMD64 sandbox slave. This example copies a known file from ext4 into an Open Container Initiative (OCI) image.</p>
+        <p>The preview uses the Rust project deployment task for both names. It creates a sandbox at each confirmed address and executes <code>/usr/local/bin/workload</code>.</p>
+        <pre><code>Hello from the greeting deployment.
+The report deployment is ready.</code></pre>
+        <p>The check verifies that each address lists only its own sandbox and rejects the other deployment’s token. It stops both sandboxes and removes the disposable Workers, container applications, and registry images.</p>
+        <p><a href="https://github.com/ewe-studios/ewe_platform/blob/335ad7108a1897148493ae5a2309b9a7ff74ed87/examples/cf-sandbox-project/README.md">Source setup, workload files, and deployment commands</a></p>
+      </section>
+<section id="accounts" aria-labelledby="accounts-title"><h3 id="accounts-title">Set up the account and credentials</h3>
 <p>Enable Cloudflare Workers and Containers. Configure the account's <code>workers.dev</code> subdomain and enable Zero Trust if you use Cloudflare Access.</p>
 <p>Keep deployment and caller credentials separate. Give the deployment token Workers Scripts Edit, Containers write access, and Workers AI Read for this account.</p>
 <table><thead><tr><th>Value</th><th>Where it belongs</th></tr></thead><tbody>
