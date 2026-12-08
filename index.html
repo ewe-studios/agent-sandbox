@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Install Agent Sandbox v0.0.8 and run a verified Firecracker guest.">
+  <title>Agent Sandbox · Operator guide</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="./">Agent Sandbox</a>
+    <nav aria-label="Guide">
+      <a href="#install">Install</a>
+      <a href="#sample">Firecracker</a>
+      <a href="#cloudflare">Cloudflare</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <p class="version"><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Release v0.0.8</a></p>
+      <h1>Run a command in an isolated Linux guest.</h1>
+      <p>Install <code>agent_sandbox</code> on your host, then boot a Firecracker guest or connect to an existing control plane.</p>
+      <a class="action" href="#install">Install the release</a>
+    </div>
+
+    <section id="install">
+      <h2>Install the released command</h2>
+      <p>Use Bash, curl, and Python 3. On Windows, use Git Bash with Python 3 on your path. The installer verifies the matching archive checksum before it installs the executable.</p>
+      <pre><code>curl -fsSLO https://github.com/ewe-studios/ewe_platform/releases/download/agent_sandbox-v0.0.8/install-release.sh
+bash install-release.sh --tag agent_sandbox-v0.0.8 --bin-dir "$HOME/.local/bin"
+export PATH="$HOME/.local/bin:$PATH"
+agent_sandbox --help</code></pre>
+      <p>The Windows archive installs <code>agent_sandbox.exe</code>. Use that name from Git Bash if needed.</p>
+      <table>
+        <caption>v0.0.8 package matrix</caption>
+        <thead><tr><th scope="col">Host</th><th scope="col">Local execution</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Linux x86-64</th><td>Firecracker, libkrun, or Docker Engine</td></tr>
+          <tr><th scope="row">Linux Arm64</th><td>Firecracker, libkrun, or Docker Engine</td></tr>
+          <tr><th scope="row">Apple Silicon macOS</th><td>libkrun or a reachable Linux Docker Engine</td></tr>
+          <tr><th scope="row">Windows x86-64</th><td>Client for a remote control plane</td></tr>
+        </tbody>
+      </table>
+      <p>Match the Linux guest, kernel, and disk to the execution host architecture. Run <code>agent_sandbox doctor</code> on a local execution host to check its drivers. Linux Firecracker and libkrun need Kernel-based Virtual Machine (KVM) access. Apple Silicon libkrun needs the Apple Hypervisor Framework and a compatible libkrun installation.</p>
+      <p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47966438943">Installer checks on all four package targets</a></p>
+    </section>
+
+    <section id="sample">
+      <h2>Try Firecracker</h2>
+      <p>Use an x86-64 Linux host. Check that your account can open <code>/dev/kvm</code> and <code>/dev/net/tun</code> for reading and writing and create a user and network namespace.</p>
+      <pre><code>test -r /dev/kvm &amp;&amp; test -w /dev/kvm
+test -r /dev/net/tun &amp;&amp; test -w /dev/net/tun
+unshare -Urn true
+curl -fsSLo sandbox-release-sample.sh https://raw.githubusercontent.com/ewe-studios/ewe_platform/0d95ae3838e6dd08653b2bf3854bb82bc9ec2969/ci/sandbox-release-sample.sh
+bash sandbox-release-sample.sh</code></pre>
+      <p>The script prepares a temporary cache and installs the pinned Firecracker tool and the embedded Linux guest command. The released binary downloads the default kernel and root filesystem, then boots the guest. The script checks the exact reply and removes its temporary files.</p>
+      <pre class="output"><code>Hello from a Firecracker guest.</code></pre>
+      <p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47966438943/job/147141495207">Verified Linux boot and output</a></p>
+    </section>
+
+    <section id="control">
+      <h2>Where commands run</h2>
+      <dl class="flow">
+        <div><dt>Client</dt><dd>Send a request with <code>agent_sandbox</code>. For remote requests, supply the control plane address and a protected caller token.</dd></div>
+        <div><dt>Control plane</dt><dd>Select an execution driver and manage the sandbox lifecycle. Use <code>run</code> for a one-shot local command or <code>serve</code> for a persistent native control plane.</dd></div>
+        <div><dt>Linux guest</dt><dd>The sandbox slave starts commands and returns their output. The driver owns the VM or container boundary.</dd></div>
+      </dl>
+    </section>
+
+    <section id="cloudflare">
+      <h2>Connect to Cloudflare</h2>
+      <p>A Worker receives the authenticated request. A Durable Object manages the configured container. Linux commands run inside that container.</p>
+      <p>Ask the service operator for its HTTPS URL and caller token file. Keep the file private. The caller token and the Cloudflare account deployment credential serve different purposes.</p>
+      <pre><code>worker_url=https://your-sandbox.example.workers.dev
+token="$HOME/.ewe-sandbox-client/worker-token"
+agent_sandbox list --connect "$worker_url" --token-file "$token"</code></pre>
+      <p>Set <code>worker_url</code> to the address of your deployed service. To provision the Worker with Wrangler, follow the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.8/infrastructure/sandbox_worker/README.md#deploy">tagged Worker deployment guide</a>.</p>
+    </section>
+
+    <section class="preview" id="preview">
+      <h2>Developer preview</h2>
+      <p>Development builds add <code>deploy cloudflare</code>, <code>create cloudflare container</code>, and <code>kernel build</code>. These command forms require a source build. The v0.0.8 package uses <code>create</code> with options.</p>
+      <p><a href="https://github.com/ewe-studios/ewe_platform/pull/1617">Development source and verification</a></p>
+    </section>
+  </main>
+
+  <footer><a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Release assets</a></footer>
+</body>
+</html>
