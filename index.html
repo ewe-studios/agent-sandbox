@@ -98,10 +98,10 @@ agent_sandbox stop --connect "$address" "$sandbox"</code></pre>
     <section id="sample">
       <h2>Try Firecracker</h2>
       <p>Use an x86-64 Linux host with Firecracker support. Complete the installation above and open a new shell.</p>
-      <pre><code>agent_sandbox doctor --driver-order firecracker
-curl -fsSL https://ewe-studios.github.io/agent-sandbox/sandbox-release-sample.sh | bash</code></pre>
+      <p>To check host support first, run <code>agent_sandbox doctor --driver-order firecracker</code>.</p>
+      <pre><code>agent_sandbox run --driver firecracker -- /bin/echo 'Hello from a Firecracker guest.'</code></pre>
       <p><strong>Release syntax.</strong> The stable v0.0.8 release uses <code>--driver-order firecracker</code>. The <code>--driver=firecracker</code> selector is planned for a later release.</p>
-      <p>The sample selects the same stable sandbox release as the installer. The guest runs one command, prints the reply, and shuts down. The script removes its temporary state.</p>
+      <p>The command boots the default guest, prints the reply, and stops the guest.</p>
       <pre class="output"><code>Hello from a Firecracker guest.</code></pre>
     </section>
 

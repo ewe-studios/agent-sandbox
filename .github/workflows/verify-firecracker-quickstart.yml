@@ -58,10 +58,9 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           agent_sandbox doctor --driver-order firecracker | tee "$RUNNER_TEMP/doctor"
           grep -Fx 'firecracker: ok' "$RUNNER_TEMP/doctor"
-          curl -fsSL https://ewe-studios.github.io/agent-sandbox/sandbox-release-sample.sh | bash |
+          agent_sandbox run --driver firecracker -- /bin/echo 'Hello from a Firecracker guest.' |
             tee "$RUNNER_TEMP/reply"
           grep -Fx 'Hello from a Firecracker guest.' "$RUNNER_TEMP/reply"
-          test -z "$(find /tmp -maxdepth 1 -name 'agent-sample-*' -print -quit)"
           python3 - "$RUNNER_TEMP/guide-program.sh" <<'PYTHON'
           from html import unescape
           from pathlib import Path
