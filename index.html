@@ -78,28 +78,66 @@ bash sandbox-release-sample.sh</code></pre>
       </nav>
       <section id="same-host" aria-labelledby="same-host-title"><h3 id="same-host-title">Call a slave on the same host</h3>
 <p>Use the Linux release with Bash, curl, and Python 3. Confirm <code>agent_sandbox slave --help</code> works.</p>
-<p><code>serve</code> exposes the management service. <code>slave</code> exposes the guest service. The management command has no attachment option for a standalone slave.</p>
-<p>Run the example as an unprivileged user. It calls a trusted Linux slave through a private Unix socket. The client calls Info, Prepare, and Exec. It checks the exit code and stops its process.</p>
-<pre><code>curl -fsSLO https://ewe-studios.github.io/agent-sandbox/host-slave.sh
-bash host-slave.sh</code></pre>
-<pre class="output"><code>Slave responds on a private socket (aarch64).
-Hello from the host slave.</code></pre>
-<p>The architecture line follows the host. The script uses a private directory and a mode <code>0600</code> socket. Socket access permits commands with the slave user's privileges.</p>
+<p><code>slave</code> exposes the guest protocol. <code>serve</code> exposes the management service. The CLI has no command to attach to a standalone slave.</p>
+<p>Run the slave in the foreground as an unprivileged user. It listens on a private Unix socket. Press Ctrl-C to stop it and remove the temporary directory.</p>
+<pre><code>(
+  umask 077
+  run=$(mktemp -d)
+  trap &#x27;rm -rf -- &quot;$run&quot;&#x27; EXIT
+  trap &#x27;exit 130&#x27; INT
+  printf &#x27;Slave socket: %s/slave.sock\n&#x27; &quot;$run&quot;
+  agent_sandbox slave --listen &quot;unix:$run/slave.sock&quot; --plain-root /
+)</code></pre>
+<p>Socket access permits commands with the slave user's privileges. The <a href="./host-slave.sh">guest protocol test</a> exercises Info, Prepare, and Exec for developers.</p>
 <p>The plain root does not provide virtual machine or container isolation. The selected work directory and message limits do not restrict a program to that directory.</p>
 <p>The Linux slave also accepts a Transmission Control Protocol (TCP) listener. The guest service does not apply the management bearer token. Loopback limits the connection to this host. Other users on this host can still connect. Use the private Unix socket on a shared host.</p>
 <p>Virtual sockets connect supported virtual machines to their hosts. The driver manages that link. The management service offers Unix sockets and TCP with its own caller authentication.</p>
 </section>
 <section id="docker" aria-labelledby="docker-title"><h3 id="docker-title">Manage Docker container slaves</h3>
 <p>Use a Linux host with Docker Engine running. Give the execution user access to the trusted Engine. Use the native Linux release and a static Linux slave that matches the Engine architecture.</p>
-<p>Set <code>EWE_SANDBOX_SLAVE</code> to the absolute path of that slave. These commands use the embedded guest in the native Linux host cache. If you use a different static guest, set its absolute path before running the script.</p>
+<p>Point <code>EWE_SANDBOX_SLAVE</code> at the Linux guest executable. The example uses the embedded guest in the native Linux release cache.</p>
 <pre><code>arch=$(uname -m)
 cache=${EWE_SANDBOX_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ewe-sandbox}
 export EWE_SANDBOX_SLAVE=&quot;$cache/tools/guest/$arch/agent_sandbox&quot;
-test -x &quot;$EWE_SANDBOX_SLAVE&quot;
-curl -fsSLO https://ewe-studios.github.io/agent-sandbox/docker-control.sh
-bash docker-control.sh</code></pre>
+test -x &quot;$EWE_SANDBOX_SLAVE&quot;</code></pre>
+<p>Start the management service on a separate private socket. Create a Docker sandbox, run a command, and stop it.</p>
+<pre><code>docker info
+docker pull alpine:3.22
+(
+  umask 077
+  run=$(mktemp -d)
+  address=&quot;unix:$run/control.sock&quot;
+  sandbox=
+  control=
+  cleanup() {
+    if [ -n &quot;$sandbox&quot; ]; then
+      agent_sandbox stop --connect &quot;$address&quot; &quot;$sandbox&quot;
+    fi
+    if [ -n &quot;$control&quot; ]; then
+      kill &quot;$control&quot; 2&gt;/dev/null
+      wait &quot;$control&quot; 2&gt;/dev/null
+    fi
+    rm -rf -- &quot;$run&quot;
+  }
+  trap cleanup EXIT
+  trap &#x27;exit 130&#x27; INT
+  EWE_SANDBOX_STATE_DIR=&quot;$run/state&quot; agent_sandbox serve \
+    --listen &quot;$address&quot; --driver-order docker &amp;
+  control=$!
+  for attempt in {1..100}; do
+    [ ! -S &quot;$run/control.sock&quot; ] || break
+    kill -0 &quot;$control&quot; || exit 1
+    sleep 0.1
+  done
+  test -S &quot;$run/control.sock&quot; || exit 1
+  sandbox=$(agent_sandbox create --connect &quot;$address&quot; --driver docker --image alpine:3.22) || exit
+  agent_sandbox exec --connect &quot;$address&quot; &quot;$sandbox&quot; -- /bin/echo &#x27;Hello from a Docker slave.&#x27; &lt;/dev/null || exit
+  agent_sandbox stop --connect &quot;$address&quot; --require-clean &quot;$sandbox&quot; || exit
+  sandbox=
+  agent_sandbox list --connect &quot;$address&quot;
+)</code></pre>
 <pre class="output"><code>Hello from a Docker slave.</code></pre>
-<p>The script starts <code>serve</code> on a private Unix socket. It creates one Alpine container, runs a command, stops the container, and lists the remaining sandboxes.</p>
+<p>The final list has no sandboxes. The <a href="./docker-control.sh">Docker control example</a> runs the same lifecycle.</p>
 <p>The Docker driver starts the slave in the container and selects the private link. On Linux the Engine must see the same absolute run-directory path as the control plane.</p>
 <p>With Docker Desktop on macOS, file sharing cannot carry this Unix link. Use a Linux Docker host or the documented TCP slave link with <code>--network host</code>.</p>
 <p>The Docker socket grants full control of the Engine. Keep it away from the sandbox workload. Use a dedicated Engine for stronger separation.</p>
