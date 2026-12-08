@@ -13,7 +13,9 @@
     <nav aria-label="Guide">
       <a href="#install">Install</a>
       <a href="#sample">Firecracker</a>
-      <a href="#cloudflare">Cloudflare</a>
+      <a href="./local.html">Local control</a>
+      <a href="./build.html">Kernels and images</a>
+      <a href="./cloudflare.html">Cloudflare</a>
     </nav>
   </header>
 
@@ -69,6 +71,7 @@ bash sandbox-release-sample.sh</code></pre>
 
     <section id="cloudflare">
       <h2>Connect to Cloudflare</h2>
+      <p><a href="./cloudflare.html">Follow the private Cloudflare deployment and llama.cpp example.</a></p>
       <p>A Worker receives the authenticated request. A Durable Object manages the configured container. Linux commands run inside that container.</p>
       <p>Ask the service operator for its HTTPS URL and caller token file. Keep the file private. The caller token and the Cloudflare account deployment credential serve different purposes.</p>
       <pre><code>worker_url=https://your-sandbox.example.workers.dev

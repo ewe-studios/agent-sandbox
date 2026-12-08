@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build kernels and guest images · Agent Sandbox</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="./">Agent Sandbox</a>
+    <nav aria-label="Guides">
+      <a href="./#install">Install</a>
+      <a href="./local.html">Local control</a>
+      <a href="./build.html">Kernels and images</a>
+      <a href="./cloudflare.html">Cloudflare</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hero"><h1>Build kernels and guest images</h1><p>Build portable Firecracker kernels, then create an ext4 guest with a custom program.</p></div>
+    <section id="source"><h2>Get a command that supports Kernelfile</h2>
+<p>The v0.0.8 package creates ext4 images. Use the source preview for <code>kernel build</code>, portable exports, and the worked Sandboxfile ADD step.</p>
+<p>Use Linux with GNU Make, GCC, binutils, Python 3, bison, flex, bc, and the Linux build headers. Install the Protocol Buffers compiler for the Rust source build.</p>
+<pre><code>git clone https://github.com/ewe-studios/ewe_platform.git
+cd ewe_platform
+git checkout --detach 108f5efbcf52bd311557c2bc9983fc60b606a564
+sudo apt-get update
+sudo apt-get install -y build-essential binutils python3 bison flex bc libelf-dev libssl-dev protobuf-compiler
+cargo install --locked --path backends/foundation_sandbox --features cli,images,installer --bin agent_sandbox
+agent_sandbox kernel build --help</code></pre><p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/examples/firecracker-sandbox-demo/kernel/README.md">Kernel recipes, outputs, and toolchain details</a></p></section>
+<section id="kernel"><h2>Build and check the kernel exports</h2>
+<p>On an AMD64 Linux build host, add the Arm64 compiler to build both targets. On an Arm64 build host, add the AMD64 cross compiler instead.</p>
+<pre><code>sudo apt-get install -y gcc-aarch64-linux-gnu
+cd examples/firecracker-sandbox-demo/kernel/portable
+agent_sandbox kernel build --all
+(cd builds/amd64 &amp;&amp; sha256sum -c SHA256SUMS)
+(cd builds/arm64 &amp;&amp; sha256sum -c SHA256SUMS)</code></pre>
+<p>Use <code>--amd64</code> or <code>--arm64</code> to export one architecture. The recipe selects a pinned Linux source and the Firecracker configuration for that target.</p>
+<p>The portable <code>Kernelfile</code> contains these three lines. Keep its configuration fragment at the path in <code>CONFIG</code>.</p>
+<pre class="output"><code>FROM linux:6.1.155
+PROFILE firecracker
+CONFIG ../packet-capture.config</code></pre>
+<p>Each output directory contains <code>vmlinux</code>, <code>resolved.config</code>, <code>build.json</code>, and <code>SHA256SUMS</code>. Keep the generated <code>Kernelfile.lock</code> with the recipe.</p>
+<p>The build checks the input SHA-256 digest. The output checks verify the kernel, resolved configuration, and build record. An exported Arm64 kernel still needs an Arm64 execution host.</p>
+<p>A named local entry uses <code>agent_sandbox kernel build --file Kernelfile --tag NAME</code> with an explicit profile recipe. A Sandboxfile can select that entry with <code>KERNEL NAME</code>.</p>
+<p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47978377436">Hosted AMD64 and Arm64 export proof</a> · <a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47965744366">Hosted AMD64 guest boot proof</a></p>
+</section>
+<section id="guest"><h2>Make an ext4 guest and add a program</h2>
+<p>Use AMD64 Ubuntu with a working Firecracker runtime. Start in the portable kernel recipe directory after building the AMD64 export.</p>
+<p>The first image command formats a prepared Ubuntu directory. The Sandboxfile adds an executable to that base. The ADD step needs matching source host and guest commands. The released v0.0.8 guest rejects that request.</p>
+<pre><code>sudo apt-get install -y debootstrap ubuntu-keyring e2fsprogs
+repo=$(git rev-parse --show-toplevel)
+rustup target add x86_64-unknown-linux-musl
+RUSTFLAGS=&quot;-C linker=rust-lld -C link-self-contained=yes&quot; \
+  cargo build --manifest-path &quot;$repo/Cargo.toml&quot; --locked -p foundation_sandbox \
+    --target x86_64-unknown-linux-musl --profile agent --no-default-features --features cli,slave \
+    --bin agent_sandbox
+cargo_target=$(cargo metadata --manifest-path &quot;$repo/Cargo.toml&quot; --locked --no-deps --format-version 1 | \
+  python3 -c &#x27;import json,sys; print(json.load(sys.stdin)[&quot;target_directory&quot;])&#x27;)
+export EWE_SANDBOX_SLAVE=&quot;$cargo_target/x86_64-unknown-linux-musl/agent/agent_sandbox&quot;
+kernel=&quot;$PWD/builds/amd64/vmlinux&quot;
+test -f &quot;$kernel&quot;
+cli=$(command -v agent_sandbox)
+build=$(mktemp -d /tmp/ewe-image-guide.XXXXXX)
+export EWE_SANDBOX_CACHE_DIR=&quot;$build/cache&quot;
+export EWE_SANDBOX_STATE_DIR=&quot;$build/state&quot;
+export EWE_SANDBOX_DRIVERS=firecracker
+agent_sandbox install --driver firecracker
+sudo debootstrap --variant=minbase --include=ca-certificates \
+  --keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg \
+  noble &quot;$build/root&quot; https://archive.ubuntu.com/ubuntu/
+sudo env EWE_SANDBOX_CACHE_DIR=&quot;$EWE_SANDBOX_CACHE_DIR&quot; &quot;$cli&quot; \
+  image create --from-dir &quot;$build/root&quot; --size-mib 512 --tag guide-base
+sudo chown -R &quot;$(id -u):$(id -g)&quot; &quot;$EWE_SANDBOX_CACHE_DIR&quot;
+mkdir &quot;$build/context&quot;
+cat &gt; &quot;$build/context/hello&quot; &lt;&lt;&#x27;PROGRAM&#x27;
+#!/bin/sh
+printf &#x27;%s\n&#x27; &#x27;Hello from the custom guest.&#x27;
+PROGRAM
+cat &gt; &quot;$build/context/Sandboxfile&quot; &lt;&lt;&#x27;SANDBOXFILE&#x27;
+FROM image:guide-base
+KERNEL firecracker-kernel-x86_64
+ADD --mode 0755 hello /usr/local/bin/hello
+CMD [&quot;/usr/local/bin/hello&quot;]
+SANDBOXFILE
+agent_sandbox image build --file &quot;$build/context/Sandboxfile&quot; --tag guide-guest &quot;$build/context&quot;
+agent_sandbox run --driver firecracker --kernel &quot;$kernel&quot; --image guide-guest -- /usr/local/bin/hello</code></pre>
+<pre class="output"><code>Hello from the custom guest.</code></pre>
+<p>The builder uses the selected kernel for its writable build guest. The explicit <code>--kernel</code> file selects the portable export when you run the final guest.</p>
+<p>The one-shot command stops its guest. Remove the temporary tree and its scoped cache after the run.</p>
+<pre><code>sudo rm -rf -- &quot;$build&quot;
+unset EWE_SANDBOX_CACHE_DIR EWE_SANDBOX_STATE_DIR EWE_SANDBOX_DRIVERS EWE_SANDBOX_SLAVE</code></pre><p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/examples/firecracker-sandbox-demo/README.md#build-the-python-guest-with-a-sandboxfile">Python image walkthrough and transfer checks</a> · <a href="https://github.com/ewe-studios/ewe_platform/issues/1666">Released ADD limitation</a> · <a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47986126485">Hosted Sandboxfile and guest boot proof</a></p></section>
+
+  </main>
+  <footer><a href="./">Operator guide</a><a href="https://github.com/ewe-studios/ewe_platform/pull/1617">Source preview</a></footer>
+</body>
+</html>
