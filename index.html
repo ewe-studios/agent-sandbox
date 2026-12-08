@@ -27,12 +27,10 @@
 
     <section id="install">
       <h2>Install the released command</h2>
-      <p>Use Bash, curl, and Python 3. On Windows, use Git Bash with Python 3 on your path. The installer verifies the matching archive checksum before it installs the executable.</p>
-      <pre><code>curl -fsSLO https://github.com/ewe-studios/ewe_platform/releases/download/agent_sandbox-v0.0.8/install-release.sh
-bash install-release.sh --tag agent_sandbox-v0.0.8 --bin-dir "$HOME/.local/bin"
-export PATH="$HOME/.local/bin:$PATH"
+      <p>Use Bash, curl, and Python 3. On Windows, use Git Bash. The installer verifies the latest stable sandbox release and runs local runtime setup on supported hosts.</p>
+      <pre><code>curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash
 agent_sandbox --help</code></pre>
-      <p>The Windows archive installs <code>agent_sandbox.exe</code>. Use that name from Git Bash if needed.</p>
+      <p>If your current shell cannot find the command, open a new shell or run <code>~/.local/bin/agent_sandbox --help</code> directly.</p>
       <table>
         <caption>Supported platforms</caption>
         <thead><tr><th scope="col">Host</th><th scope="col">Local execution</th></tr></thead>
