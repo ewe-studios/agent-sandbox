@@ -11,6 +11,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4.4.0
+      - name: Check the published guide pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          site=https://ewe-studios.github.io/agent-sandbox
+          while IFS= read -r -d '' page; do
+            path=$page
+            if [[ $page == index.html ]]; then path=; fi
+            if grep -Eiq '/actions/(runs|jobs)/' "$page"; then
+              printf 'Workflow evidence belongs outside the guide: %s\n' "$page" >&2
+              exit 1
+            fi
+            curl -fsSL "$site/$path" -o "$RUNNER_TEMP/guide-page.html"
+            cmp "$page" "$RUNNER_TEMP/guide-page.html"
+          done < <(git ls-files -z '*.html')
       - name: Enable the Firecracker devices
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
