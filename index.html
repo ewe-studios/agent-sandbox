@@ -27,6 +27,23 @@
       <a class="action" href="#install">Install the release</a>
     </div>
 
+    <section id="tasks" aria-labelledby="tasks-title">
+      <h2 id="tasks-title">Choose a task</h2>
+      <nav aria-labelledby="tasks-title">
+        <dl class="flow">
+          <div><dt><a href="#install">Install Agent Sandbox</a></dt><dd>Download the stable command and set up the supported runtime on your host.</dd></div>
+          <div><dt><a href="#same-host">Start a slave on a Linux host</a></dt><dd>Run the slave directly and send a command over its private Unix socket.</dd></div>
+          <div><dt><a href="#docker">Run a slave in Docker</a></dt><dd>Start a host control plane, create a Docker guest, and run a command in it.</dd></div>
+          <div><dt><a href="#sample">Try Firecracker</a></dt><dd>Check the Linux host and boot a guest that prints a reply.</dd></div>
+          <div><dt><a href="#kernel">Check Kernelfile support</a></dt><dd>See when the release will support building and exporting a Linux kernel from a recipe.</dd></div>
+          <div><dt><a href="#guest">Create a guest image</a></dt><dd>Format a prepared root file tree as ext4 and check the release status of Sandboxfile ADD.</dd></div>
+          <div><dt><a href="#accounts">Set up Cloudflare access</a></dt><dd>Prepare the account credentials and the caller token for the private control plane.</dd></div>
+          <div><dt><a href="#deployment">Deploy the Cloudflare demo</a></dt><dd>Start the private control plane and its Linux container.</dd></div>
+          <div><dt><a href="#turn">Run the agent program example</a></dt><dd>Send a request to a selected container and read the streamed reply.</dd></div>
+        </dl>
+      </nav>
+    </section>
+
     <section id="install">
       <h2>Install the released command</h2>
       <p>Use Bash, curl, and Python 3. On Windows, use Git Bash. The installer verifies the latest stable sandbox release and runs local runtime setup on supported hosts.</p>
