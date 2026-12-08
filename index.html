@@ -61,7 +61,7 @@ agent_sandbox --help</code></pre>
         </tbody>
       </table>
       <p>Match the Linux guest, kernel, and disk to the execution host architecture. Run <code>agent_sandbox doctor</code> on a local execution host to check its drivers. Linux Firecracker and libkrun need Kernel-based Virtual Machine (KVM) access. Apple Silicon libkrun needs the Apple Hypervisor Framework and a compatible libkrun installation.</p>
-      <p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47966438943">Installer checks on all four package targets</a></p>
+      <p>Help lists the available commands, including <code>doctor</code>, <code>run</code>, and <code>serve</code>.</p>
     </section>
 
     <section class="guide-group" id="local" aria-labelledby="local-title">
@@ -147,7 +147,6 @@ curl -fsSL https://ewe-studios.github.io/agent-sandbox/sandbox-release-sample.sh
       <p><strong>Release syntax.</strong> The stable v0.0.8 release uses <code>--driver-order firecracker</code>. The <code>--driver=firecracker</code> selector is planned for a later release.</p>
       <p>The sample selects the same stable sandbox release as the installer. The guest runs one command, prints the reply, and shuts down. The script removes its temporary state.</p>
       <pre class="output"><code>Hello from a Firecracker guest.</code></pre>
-      <p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47966438943/job/147141495207">Verified Linux boot and output</a></p>
     </section>
 
     <section id="control">
