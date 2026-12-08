@@ -32,7 +32,7 @@
       <nav aria-labelledby="tasks-title">
         <dl class="flow">
           <div><dt><a href="#install">Install Agent Sandbox</a></dt><dd>Download the stable command and set up the supported runtime on your host.</dd></div>
-          <div><dt><a href="#same-host">Start a slave on a Linux host</a></dt><dd>Run the slave directly and send a command over its private Unix socket.</dd></div>
+          <div><dt><a href="#same-host">Start a slave on a Linux host</a></dt><dd>Start the released slave on a private Unix socket and check the status of named host slaves.</dd></div>
           <div><dt><a href="#docker">Run a slave in Docker</a></dt><dd>Start a host control plane, create a Docker guest, and run a command in it.</dd></div>
           <div><dt><a href="#sample">Try Firecracker</a></dt><dd>Check the Linux host and boot a guest that prints a reply.</dd></div>
           <div><dt><a href="#kernel">Check Kernelfile support</a></dt><dd>See when the release will support building and exporting a Linux kernel from a recipe.</dd></div>
@@ -85,23 +85,14 @@ agent_sandbox exec --connect "$address" "$sandbox" -- /bin/echo hello
 agent_sandbox stop --connect "$address" "$sandbox"</code></pre>
         <p>Press Ctrl-C in terminal 1 to stop the control plane.</p>
       </section>
-<section id="same-host" aria-labelledby="same-host-title"><h3 id="same-host-title">Start a standalone Linux slave</h3>
-<p>The v0.0.8 release has no managed driver for a bare host process. Use this standalone guest service only when you need the low-level Linux slave endpoint.</p>
-<p><code>slave</code> exposes the guest protocol. <code>serve</code> exposes the management service. The CLI has no command to attach to a standalone slave.</p>
-<p>Run the slave in the foreground as an unprivileged user. It listens on a private Unix socket. Press Ctrl-C to stop it and remove the temporary directory.</p>
-<pre><code>(
-  umask 077
-  run=$(mktemp -d)
-  trap &#x27;rm -rf -- &quot;$run&quot;&#x27; EXIT
-  trap &#x27;exit 130&#x27; INT
-  printf &#x27;Slave socket: %s/slave.sock\n&#x27; &quot;$run&quot;
-  agent_sandbox slave --listen &quot;unix:$run/slave.sock&quot; --plain-root /
-)</code></pre>
-<p>Socket access permits commands with the slave user's privileges. The <a href="./host-slave.sh">guest protocol test</a> exercises Info, Prepare, and Exec for developers.</p>
-<p>The plain root does not provide virtual machine or container isolation. The selected work directory and message limits do not restrict a program to that directory.</p>
-<p>The Linux slave also accepts a Transmission Control Protocol (TCP) listener. The guest service does not apply the management bearer token. Loopback limits the connection to this host. Other users on this host can still connect. Use the private Unix socket on a shared host.</p>
-<p>Virtual sockets connect supported virtual machines to their hosts. The driver manages that link. The management service offers Unix sockets and TCP with its own caller authentication.</p>
-</section>
+<section id="same-host" aria-labelledby="same-host-title">
+        <h3 id="same-host-title">Run a slave on a Linux host</h3>
+        <p>On Linux, v0.0.8 can start a standalone slave in the foreground. Use a private user runtime directory. This socket grants access to commands with your user's privileges.</p>
+        <pre><code>agent_sandbox slave --listen "unix:${XDG_RUNTIME_DIR:?set a private runtime directory}/agent-sandbox-slave.sock" --plain-root /</code></pre>
+        <p>Press Ctrl-C to stop the slave. The released command does not attach a management service to this socket.</p>
+        <h4>Named host slaves</h4>
+        <p><strong>Pending release.</strong> A control plane can discover an existing named slave after you give it the slave's address and credential. To start a new slave on the control plane host, the planned command is <code>agent_sandbox create --driver host --name local-builder</code>. The planned <code>exec --name</code> selects either slave by its name.</p>
+      </section>
     </section>
 
     <section id="sample">
