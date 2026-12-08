@@ -71,55 +71,20 @@ agent_sandbox --help</code></pre>
         <a href="#docker">Manage Docker container slaves</a>
         <a href="#same-host">Call a slave on the same host</a>
       </nav>
-      <section id="docker" aria-labelledby="docker-title"><h3 id="docker-title">Manage Docker container slaves</h3>
-<p>Use a Linux host with Docker Engine running. Give the execution user access to the trusted Engine. Use the native Linux release and a static Linux slave that matches the Engine architecture.</p>
-<p>Point <code>EWE_SANDBOX_SLAVE</code> at the Linux guest executable. The example uses the embedded guest in the native Linux release cache.</p>
-<pre><code>arch=$(uname -m)
-cache=${EWE_SANDBOX_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ewe-sandbox}
-export EWE_SANDBOX_SLAVE=&quot;$cache/tools/guest/$arch/agent_sandbox&quot;
-test -x &quot;$EWE_SANDBOX_SLAVE&quot;</code></pre>
-<p>Start the management service on a private socket. Create a sandbox with the Docker driver, then use the returned sandbox identifier to run a command and stop it.</p>
-<pre><code>docker info
-docker pull alpine:3.22
-(
-  umask 077
-  run=$(mktemp -d)
-  address=&quot;unix:$run/control.sock&quot;
-  sandbox=
-  control=
-  cleanup() {
-    if [ -n &quot;$sandbox&quot; ]; then
-      agent_sandbox stop --connect &quot;$address&quot; &quot;$sandbox&quot;
-    fi
-    if [ -n &quot;$control&quot; ]; then
-      kill &quot;$control&quot; 2&gt;/dev/null
-      wait &quot;$control&quot; 2&gt;/dev/null
-    fi
-    rm -rf -- &quot;$run&quot;
-  }
-  trap cleanup EXIT
-  trap &#x27;exit 130&#x27; INT
-  EWE_SANDBOX_STATE_DIR=&quot;$run/state&quot; agent_sandbox serve \
-    --listen &quot;$address&quot; --driver-order docker &amp;
-  control=$!
-  for attempt in {1..100}; do
-    [ ! -S &quot;$run/control.sock&quot; ] || break
-    kill -0 &quot;$control&quot; || exit 1
-    sleep 0.1
-  done
-  test -S &quot;$run/control.sock&quot; || exit 1
-  sandbox=$(agent_sandbox create --connect &quot;$address&quot; --driver docker --image alpine:3.22) || exit
-  agent_sandbox exec --connect &quot;$address&quot; &quot;$sandbox&quot; -- /bin/echo &#x27;Hello from a Docker slave.&#x27; &lt;/dev/null || exit
-  agent_sandbox stop --connect &quot;$address&quot; --require-clean &quot;$sandbox&quot; || exit
-  sandbox=
-  agent_sandbox list --connect &quot;$address&quot;
-)</code></pre>
-<pre class="output"><code>Hello from a Docker slave.</code></pre>
-<p>The final list has no sandboxes. The <a href="./docker-control.sh">Docker control example</a> runs the same lifecycle.</p>
-<p>The Docker driver starts the slave in the container and selects the private link. On Linux the Engine must see the same absolute run-directory path as the control plane.</p>
-<p>With Docker Desktop on macOS, file sharing cannot carry this Unix link. Use a Linux Docker host or the documented TCP slave link with <code>--network host</code>.</p>
-<p>The Docker socket grants full control of the Engine. Keep it away from the sandbox workload. Use a dedicated Engine for stronger separation.</p>
-<p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/docs/sandbox.md#use-docker">Docker installation and macOS transport</a> · <a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/infrastructure/sandbox_control_image/README.md">Run the control plane in a container</a></p></section>
+      <section id="docker" aria-labelledby="docker-title">
+        <h3 id="docker-title">Run a sandbox in Docker</h3>
+        <p>Use a Linux host with Docker Engine running and available to your account. Complete the <a href="#install">release installation</a> on that host. The installer supplies the matching Linux guest, and the Docker driver pulls Alpine if it is missing.</p>
+        <pre><code>agent_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello</code></pre>
+        <pre class="output"><code>hello</code></pre>
+        <p>Use the control plane to run more than one command in the same sandbox. Start it in terminal 1.</p>
+        <pre><code>agent_sandbox serve --listen "unix:$HOME/.cache/ewe-sandbox/docker.sock" --driver-order docker</code></pre>
+        <p>In terminal 2, create the sandbox, run a command, and stop it when finished.</p>
+        <pre><code>address="unix:$HOME/.cache/ewe-sandbox/docker.sock"
+sandbox=$(agent_sandbox create --connect "$address" --driver docker --image alpine:3.22)
+agent_sandbox exec --connect "$address" "$sandbox" -- /bin/echo hello
+agent_sandbox stop --connect "$address" "$sandbox"</code></pre>
+        <p>Press Ctrl-C in terminal 1 to stop the control plane.</p>
+      </section>
 <section id="same-host" aria-labelledby="same-host-title"><h3 id="same-host-title">Start a standalone Linux slave</h3>
 <p>The v0.0.8 release has no managed driver for a bare host process. Use this standalone guest service only when you need the low-level Linux slave endpoint.</p>
 <p><code>slave</code> exposes the guest protocol. <code>serve</code> exposes the management service. The CLI has no command to attach to a standalone slave.</p>
