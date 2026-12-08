@@ -13,9 +13,9 @@
     <nav aria-label="Guide">
       <a href="#install">Install</a>
       <a href="#sample">Firecracker</a>
-      <a href="./local.html">Local control</a>
-      <a href="./build.html">Kernels and images</a>
-      <a href="./cloudflare.html">Cloudflare</a>
+      <a href="#local">Local control</a>
+      <a href="#build">Kernels and images</a>
+      <a href="#cloudflare">Cloudflare</a>
     </nav>
   </header>
 
@@ -69,15 +69,206 @@ bash sandbox-release-sample.sh</code></pre>
       </dl>
     </section>
 
-    <section id="cloudflare">
-      <h2>Connect to Cloudflare</h2>
-      <p><a href="./cloudflare.html">Follow the private Cloudflare deployment and llama.cpp example.</a></p>
+    <section class="guide-group" id="local" aria-labelledby="local-title">
+      <h2 id="local-title">Run locally</h2>
+      <p>Start a private slave on Linux, or let the host control plane manage a Docker container.</p>
+      <nav aria-label="Run locally">
+        <a href="#same-host">Call a slave on the same host</a>
+        <a href="#docker">Manage Docker container slaves</a>
+      </nav>
+      <section id="same-host" aria-labelledby="same-host-title"><h3 id="same-host-title">Call a slave on the same host</h3>
+<p>Use the Linux release with Bash, curl, and Python 3. Confirm <code>agent_sandbox slave --help</code> works.</p>
+<p><code>serve</code> exposes the management service. <code>slave</code> exposes the guest service. The management command has no attachment option for a standalone slave.</p>
+<p>Run the example as an unprivileged user. It calls a trusted Linux slave through a private Unix socket. The client calls Info, Prepare, and Exec. It checks the exit code and stops its process.</p>
+<pre><code>curl -fsSLO https://ewe-studios.github.io/agent-sandbox/host-slave.sh
+bash host-slave.sh</code></pre>
+<pre class="output"><code>Slave responds on a private socket (aarch64).
+Hello from the host slave.</code></pre>
+<p>The architecture line follows the host. The script uses a private directory and a mode <code>0600</code> socket. Socket access permits commands with the slave user's privileges.</p>
+<p>The plain root does not provide virtual machine or container isolation. The selected work directory and message limits do not restrict a program to that directory.</p>
+<p>The Linux slave also accepts a Transmission Control Protocol (TCP) listener. The guest service does not apply the management bearer token. Loopback limits the connection to this host. Other users on this host can still connect. Use the private Unix socket on a shared host.</p>
+<p>Virtual sockets connect supported virtual machines to their hosts. The driver manages that link. The management service offers Unix sockets and TCP with its own caller authentication.</p>
+</section>
+<section id="docker" aria-labelledby="docker-title"><h3 id="docker-title">Manage Docker container slaves</h3>
+<p>Use a Linux host with Docker Engine running. Give the execution user access to the trusted Engine. Use the native Linux release and a static Linux slave that matches the Engine architecture.</p>
+<p>Set <code>EWE_SANDBOX_SLAVE</code> to the absolute path of that slave. These commands use the embedded guest in the native Linux host cache. If you use a different static guest, set its absolute path before running the script.</p>
+<pre><code>arch=$(uname -m)
+cache=${EWE_SANDBOX_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ewe-sandbox}
+export EWE_SANDBOX_SLAVE=&quot;$cache/tools/guest/$arch/agent_sandbox&quot;
+test -x &quot;$EWE_SANDBOX_SLAVE&quot;
+curl -fsSLO https://ewe-studios.github.io/agent-sandbox/docker-control.sh
+bash docker-control.sh</code></pre>
+<pre class="output"><code>Hello from a Docker slave.</code></pre>
+<p>The script starts <code>serve</code> on a private Unix socket. It creates one Alpine container, runs a command, stops the container, and lists the remaining sandboxes.</p>
+<p>The Docker driver starts the slave in the container and selects the private link. On Linux the Engine must see the same absolute run-directory path as the control plane.</p>
+<p>With Docker Desktop on macOS, file sharing cannot carry this Unix link. Use a Linux Docker host or the documented TCP slave link with <code>--network host</code>.</p>
+<p>The Docker socket grants full control of the Engine. Keep it away from the sandbox workload. Use a dedicated Engine for stronger separation.</p>
+<p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/docs/sandbox.md#use-docker">Docker installation and macOS transport</a> · <a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/infrastructure/sandbox_control_image/README.md">Run the control plane in a container</a></p></section>
+    </section>
+
+    <section class="guide-group" id="build" aria-labelledby="build-title">
+      <h2 id="build-title">Build kernels and guest images</h2>
+      <p>Build portable Firecracker kernels, then create an ext4 guest with a custom program.</p>
+      <nav aria-label="Build kernels and guest images">
+        <a href="#source">Get a command that supports Kernelfile</a>
+        <a href="#kernel">Build and check the kernel exports</a>
+        <a href="#guest">Make an ext4 guest and add a program</a>
+      </nav>
+      <section id="source" aria-labelledby="source-title"><h3 id="source-title">Get a command that supports Kernelfile</h3>
+<p>The v0.0.8 package creates ext4 images. Use the source preview for <code>kernel build</code>, portable exports, and the worked Sandboxfile ADD step.</p>
+<p>Use Linux with GNU Make, GCC, binutils, Python 3, bison, flex, bc, and the Linux build headers. Install the Protocol Buffers compiler for the Rust source build.</p>
+<pre><code>git clone https://github.com/ewe-studios/ewe_platform.git
+cd ewe_platform
+git checkout --detach 108f5efbcf52bd311557c2bc9983fc60b606a564
+sudo apt-get update
+sudo apt-get install -y build-essential binutils python3 bison flex bc libelf-dev libssl-dev protobuf-compiler
+cargo install --locked --path backends/foundation_sandbox --features cli,images,installer --bin agent_sandbox
+agent_sandbox kernel build --help</code></pre><p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/examples/firecracker-sandbox-demo/kernel/README.md">Kernel recipes, outputs, and toolchain details</a></p></section>
+<section id="kernel" aria-labelledby="kernel-title"><h3 id="kernel-title">Build and check the kernel exports</h3>
+<p>On an AMD64 Linux build host, add the Arm64 compiler to build both targets. On an Arm64 build host, add the AMD64 cross compiler instead.</p>
+<pre><code>sudo apt-get install -y gcc-aarch64-linux-gnu
+cd examples/firecracker-sandbox-demo/kernel/portable
+agent_sandbox kernel build --all
+(cd builds/amd64 &amp;&amp; sha256sum -c SHA256SUMS)
+(cd builds/arm64 &amp;&amp; sha256sum -c SHA256SUMS)</code></pre>
+<p>Use <code>--amd64</code> or <code>--arm64</code> to export one architecture. The recipe selects a pinned Linux source and the Firecracker configuration for that target.</p>
+<p>The portable <code>Kernelfile</code> contains these three lines. Keep its configuration fragment at the path in <code>CONFIG</code>.</p>
+<pre class="output"><code>FROM linux:6.1.155
+PROFILE firecracker
+CONFIG ../packet-capture.config</code></pre>
+<p>Each output directory contains <code>vmlinux</code>, <code>resolved.config</code>, <code>build.json</code>, and <code>SHA256SUMS</code>. Keep the generated <code>Kernelfile.lock</code> with the recipe.</p>
+<p>The build checks the input SHA-256 digest. The output checks verify the kernel, resolved configuration, and build record. An exported Arm64 kernel still needs an Arm64 execution host.</p>
+<p>A named local entry uses <code>agent_sandbox kernel build --file Kernelfile --tag NAME</code> with an explicit profile recipe. A Sandboxfile can select that entry with <code>KERNEL NAME</code>.</p>
+<p><a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47978377436">Hosted AMD64 and Arm64 export proof</a> · <a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47965744366">Hosted AMD64 guest boot proof</a></p>
+</section>
+<section id="guest" aria-labelledby="guest-title"><h3 id="guest-title">Make an ext4 guest and add a program</h3>
+<p>Use AMD64 Ubuntu with a working Firecracker runtime. Start in the portable kernel recipe directory after building the AMD64 export.</p>
+<p>The first image command formats a prepared Ubuntu directory. The Sandboxfile adds an executable to that base. The ADD step needs matching source host and guest commands. The released v0.0.8 guest rejects that request.</p>
+<pre><code>sudo apt-get install -y debootstrap ubuntu-keyring e2fsprogs
+repo=$(git rev-parse --show-toplevel)
+rustup target add x86_64-unknown-linux-musl
+RUSTFLAGS=&quot;-C linker=rust-lld -C link-self-contained=yes&quot; \
+  cargo build --manifest-path &quot;$repo/Cargo.toml&quot; --locked -p foundation_sandbox \
+    --target x86_64-unknown-linux-musl --profile agent --no-default-features --features cli,slave \
+    --bin agent_sandbox
+cargo_target=$(cargo metadata --manifest-path &quot;$repo/Cargo.toml&quot; --locked --no-deps --format-version 1 | \
+  python3 -c &#x27;import json,sys; print(json.load(sys.stdin)[&quot;target_directory&quot;])&#x27;)
+export EWE_SANDBOX_SLAVE=&quot;$cargo_target/x86_64-unknown-linux-musl/agent/agent_sandbox&quot;
+kernel=&quot;$PWD/builds/amd64/vmlinux&quot;
+test -f &quot;$kernel&quot;
+cli=$(command -v agent_sandbox)
+build=$(mktemp -d /tmp/ewe-image-guide.XXXXXX)
+export EWE_SANDBOX_CACHE_DIR=&quot;$build/cache&quot;
+export EWE_SANDBOX_STATE_DIR=&quot;$build/state&quot;
+export EWE_SANDBOX_DRIVERS=firecracker
+agent_sandbox install --driver firecracker
+sudo debootstrap --variant=minbase --include=ca-certificates \
+  --keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg \
+  noble &quot;$build/root&quot; https://archive.ubuntu.com/ubuntu/
+sudo env EWE_SANDBOX_CACHE_DIR=&quot;$EWE_SANDBOX_CACHE_DIR&quot; &quot;$cli&quot; \
+  image create --from-dir &quot;$build/root&quot; --size-mib 512 --tag guide-base
+sudo chown -R &quot;$(id -u):$(id -g)&quot; &quot;$EWE_SANDBOX_CACHE_DIR&quot;
+mkdir &quot;$build/context&quot;
+cat &gt; &quot;$build/context/hello&quot; &lt;&lt;&#x27;PROGRAM&#x27;
+#!/bin/sh
+printf &#x27;%s\n&#x27; &#x27;Hello from the custom guest.&#x27;
+PROGRAM
+cat &gt; &quot;$build/context/Sandboxfile&quot; &lt;&lt;&#x27;SANDBOXFILE&#x27;
+FROM image:guide-base
+KERNEL firecracker-kernel-x86_64
+ADD --mode 0755 hello /usr/local/bin/hello
+CMD [&quot;/usr/local/bin/hello&quot;]
+SANDBOXFILE
+agent_sandbox image build --file &quot;$build/context/Sandboxfile&quot; --tag guide-guest &quot;$build/context&quot;
+agent_sandbox run --driver firecracker --kernel &quot;$kernel&quot; --image guide-guest -- /usr/local/bin/hello</code></pre>
+<pre class="output"><code>Hello from the custom guest.</code></pre>
+<p>The builder uses the selected kernel for its writable build guest. The explicit <code>--kernel</code> file selects the portable export when you run the final guest.</p>
+<p>The one-shot command stops its guest. Remove the temporary tree and its scoped cache after the run.</p>
+<pre><code>sudo rm -rf -- &quot;$build&quot;
+unset EWE_SANDBOX_CACHE_DIR EWE_SANDBOX_STATE_DIR EWE_SANDBOX_DRIVERS EWE_SANDBOX_SLAVE</code></pre><p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/examples/firecracker-sandbox-demo/README.md#build-the-python-guest-with-a-sandboxfile">Python image walkthrough and transfer checks</a> · <a href="https://github.com/ewe-studios/ewe_platform/issues/1666">Released ADD limitation</a> · <a href="https://github.com/ewe-studios/ewe_platform/actions/runs/47986126485">Hosted Sandboxfile and guest boot proof</a></p></section>
+    </section>
+
+    <section class="guide-group" id="cloudflare" aria-labelledby="cloudflare-title">
+      <h2 id="cloudflare-title">Run a Cloudflare container</h2>
+      <p>Deploy a private control plane and stream an agent reply from one selected container.</p>
+
       <p>A Worker receives the authenticated request. A Durable Object manages the configured container. Linux commands run inside that container.</p>
       <p>Ask the service operator for its HTTPS URL and caller token file. Keep the file private. The caller token and the Cloudflare account deployment credential serve different purposes.</p>
       <pre><code>worker_url=https://your-sandbox.example.workers.dev
 token="$HOME/.ewe-sandbox-client/worker-token"
 agent_sandbox list --connect "$worker_url" --token-file "$token"</code></pre>
       <p>Set <code>worker_url</code> to the address of your deployed service. To provision the Worker with Wrangler, follow the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.8/infrastructure/sandbox_worker/README.md#deploy">tagged Worker deployment guide</a>.</p>
+      <nav aria-label="Run a Cloudflare container">
+        <a href="#accounts">Set up the account and credentials</a>
+        <a href="#deployment">Build and deploy the private model demo</a>
+        <a href="#turn">Run an agent turn in a selected container</a>
+        <a href="#protected">Check the separate bearer-token control plane</a>
+        <a href="#cleanup">Remove the disposable deployment</a>
+      </nav>
+      <section id="accounts" aria-labelledby="accounts-title"><h3 id="accounts-title">Set up the account and credentials</h3>
+<p>Enable Cloudflare Workers and Containers. Configure the account's <code>workers.dev</code> subdomain and enable Zero Trust if you use Cloudflare Access.</p>
+<p>Keep deployment and caller credentials separate. Give the deployment token Workers Scripts Edit, Containers write access, and Workers AI Read for this account.</p>
+<table><thead><tr><th>Value</th><th>Where it belongs</th></tr></thead><tbody>
+<tr><th><code>CLOUDFLARE_ACCOUNT_ID</code>, <code>CLOUDFLARE_API_TOKEN</code></th><td>The deployment shell. Keep the token in your secret manager.</td></tr>
+<tr><th><code>SANDBOX_TOKEN</code></th><td>The standalone protected control plane. The deploy command stores it as a Worker secret from <code>--token-file</code>. The client reads the same private file.</td></tr>
+<tr><th>Cloudflare Access service token</th><td>The private interactive demo caller. Set its client identifier and secret only in the caller's shell.</td></tr>
+<tr><th><code>EWE_SANDBOX_SERVICE_TOKEN</code></th><td>Internal sandbox service credential. The selected Durable Object generates and stores it. It passes the same value to its container's slave on restarts. The operator does not set it.</td></tr>
+<tr><th><code>OPENROUTER_API_KEY</code></th><td>The demo Rust task uploads this input as a Worker secret. The llama.cpp path uses local model weights.</td></tr>
+</tbody></table>
+<p><a href="https://developers.cloudflare.com/workers/configuration/cloudflare-access/">Protect a Worker before sharing it</a> · <a href="https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/">Create an Access service token and Service Auth policy</a></p>
+</section>
+<section id="deployment" aria-labelledby="deployment-title"><h3 id="deployment-title">Build and deploy the private model demo</h3>
+<p>This procedure uses source preview commands. The released v0.0.8 client does not provide <code>deploy cloudflare</code> or <code>create cloudflare container</code>.</p>
+<p>Build on AMD64 Ubuntu 24.04 with Docker, mise, the pinned Rust toolchain, clang, libclang, CMake, pkg-config, and the Protocol Buffers compiler.</p>
+<p>Use your secret manager to supply the following three deployment environment variables. The project task also supports a different Worker bundle or Docker image through its help options.</p>
+<pre><code>git clone https://github.com/ewe-studios/ewe_platform.git
+cd ewe_platform
+git checkout --detach 108f5efbcf52bd311557c2bc9983fc60b606a564
+git submodule update --init --depth 1 tools/llama.cpp
+sudo apt-get install -y clang libclang-dev cmake pkg-config protobuf-compiler
+cargo install --locked worker-build --version 0.8.7
+cd examples/cf-sandbox-demo
+: &quot;${CLOUDFLARE_ACCOUNT_ID:?set the Cloudflare account identifier}&quot;
+: &quot;${CLOUDFLARE_API_TOKEN:?load the scoped deployment token}&quot;
+: &quot;${OPENROUTER_API_KEY:?load the model provider key for the demo task}&quot;
+export CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN OPENROUTER_API_KEY
+name=&quot;ewe-sandbox-rust-$(openssl rand -hex 8)&quot;
+printf &#x27;%s\n&#x27; &quot;$name&quot;</code></pre>
+<p>Protect this Worker hostname with a hostname-based Cloudflare Access application before running the deployment. Use the printed name and your account's subdomain. Grant the service token access to this hostname.</p>
+<pre><code>mise run build
+docker build --platform linux/amd64 --tag ewe-cf-guide:local .
+cargo run --locked -- tasks deploy --name &quot;$name&quot; --guest-image ewe-cf-guide:local</code></pre>
+<p>The command prints Address, Deployment, and Image. Keep the address private. Read the exact registry tag from the Image line or compute it from the local Docker image identifier.</p>
+<p>This interactive Worker is one shared workspace. All authorized callers share its sandbox list. The bearer-token command service is a different deployment configuration.</p>
+<p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/examples/cf-sandbox-demo/README.md#deploy-the-project-with-its-rust-task">Project build, access, and deployment details</a> · <a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/docs/sandbox.md#deploy-a-cloudflare-control-plane">Deploy the separate bearer-token control plane</a></p></section>
+<section id="turn" aria-labelledby="turn-title"><h3 id="turn-title">Run an agent turn in a selected container</h3>
+<p>In a separate caller shell, load the Cloudflare Access service token. Use the HTTPS address printed by your deployment.</p>
+<pre><code>: &quot;${CLOUDFLARE_ACCESS_CLIENT_ID:?load the Access service token client identifier}&quot;
+: &quot;${CLOUDFLARE_ACCESS_CLIENT_SECRET:?load the Access service token secret}&quot;
+export CLOUDFLARE_ACCESS_CLIENT_ID CLOUDFLARE_ACCESS_CLIENT_SECRET
+curl -fsSLO https://ewe-studios.github.io/agent-sandbox/cloudflare-model.py
+python3 cloudflare-model.py https://YOUR-PRIVATE-WORKER.YOUR-SUBDOMAIN.workers.dev</code></pre>
+<p>The program creates one local-model container and keeps its sandbox identifier. It sends a prompt to that identifier's chat route and checks the selected sandbox and model response headers.</p>
+<p>The Worker routes the request through the sandbox's Durable Object and slave. The slave forwards the allowed agent remote procedure calls to <code>ai_agentrpc</code>. The service uses llama.cpp and the image's SmolLM2 weights. The GGUF file stores those weights.</p>
+<p>The program streams the text and stops only the sandbox it created. If the response fails before it prints an identifier, check the private page and stop the sandbox from this run. The text can vary. Expect a response that mentions Paris and a line that confirms the sandbox stopped.</p>
+<p>The model route rejects public command execution and file requests. Use the protected control plane or the demo's other supported paths for command execution.</p>
+<p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/specifications/92-sandbox-and-agent-rpc-closure/progress.md">Recorded live evidence for selected local-model containers</a> · <a href="./cloudflare-model.py">Worked Python caller</a></p></section>
+<section id="protected" aria-labelledby="protected-title"><h3 id="protected-title">Check the separate bearer-token control plane</h3>
+<p>The source checkout also includes a protected command-service deployment test. Run it from the demo directory after the build above. The test deploys a different Worker under a fresh name.</p>
+<pre><code>cargo install --locked --path ../../backends/foundation_sandbox --no-default-features \
+  --features deploy-cloudflare-cli --bin agent_sandbox
+EWE_DEMO_GUEST_IMAGE=ewe-cf-guide:local test/rust-deploy.sh</code></pre>
+<p>The harness generates a private caller file, supplies it to the deploy command, and verifies that a wrong token is rejected. It creates, executes in, and stops a selected container.</p>
+<p>It removes the temporary caller files and its Worker, application, and registry image. The Cloudflare deployment token stays in the deploy shell.</p>
+</section>
+<section id="cleanup" aria-labelledby="cleanup-title"><h3 id="cleanup-title">Remove the disposable deployment</h3>
+<p>Return to the deployment shell and the source directory. Use the name assigned above. Stop any live sandboxes in the private page first.</p>
+<pre><code>tag=$(docker image inspect --format &#x27;{{.Id}}&#x27; ewe-cf-guide:local)
+python3 test/remove-preview.py &quot;$name&quot; --image-tag &quot;${tag#sha256:}&quot;
+docker image rm ewe-cf-guide:local</code></pre>
+<p>The cleanup script verifies that the exact preview Worker, container application, and registry image are absent. It refuses names outside the demo's preview naming pattern.</p>
+<p>Remove the Access rule or disposable service token when no other deployment uses it.</p>
+</section>
     </section>
 
     <section class="preview" id="preview">

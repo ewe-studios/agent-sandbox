@@ -4,50 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Run locally · Agent Sandbox</title>
+  <link rel="canonical" href="https://ewe-studios.github.io/agent-sandbox/">
   <link rel="stylesheet" href="./style.css">
+  <script src="./guide-redirect.js" defer></script>
 </head>
 <body>
-  <header class="bar">
-    <a class="brand" href="./">Agent Sandbox</a>
-    <nav aria-label="Guides">
-      <a href="./#install">Install</a>
-      <a href="./local.html">Local control</a>
-      <a href="./build.html">Kernels and images</a>
-      <a href="./cloudflare.html">Cloudflare</a>
-    </nav>
-  </header>
+  <header class="bar"><a class="brand" href="./">Agent Sandbox</a></header>
   <main>
-    <div class="hero"><h1>Run locally</h1><p>Start a private slave on Linux, or let the host control plane manage a Docker container.</p></div>
-    <section id="same-host"><h2>Call a slave on the same host</h2>
-<p>Use the Linux release with Bash, curl, and Python 3. Confirm <code>agent_sandbox slave --help</code> works.</p>
-<p><code>serve</code> exposes the management service. <code>slave</code> exposes the guest service. The management command has no attachment option for a standalone slave.</p>
-<p>Run the example as an unprivileged user. It calls a trusted Linux slave through a private Unix socket. The client calls Info, Prepare, and Exec. It checks the exit code and stops its process.</p>
-<pre><code>curl -fsSLO https://ewe-studios.github.io/agent-sandbox/host-slave.sh
-bash host-slave.sh</code></pre>
-<pre class="output"><code>Slave responds on a private socket (aarch64).
-Hello from the host slave.</code></pre>
-<p>The architecture line follows the host. The script uses a private directory and a mode <code>0600</code> socket. Socket access permits commands with the slave user's privileges.</p>
-<p>The plain root does not provide virtual machine or container isolation. The selected work directory and message limits do not restrict a program to that directory.</p>
-<p>The Linux slave also accepts a Transmission Control Protocol (TCP) listener. The guest service does not apply the management bearer token. Loopback limits the connection to this host. Other users on this host can still connect. Use the private Unix socket on a shared host.</p>
-<p>Virtual sockets connect supported virtual machines to their hosts. The driver manages that link. The management service offers Unix sockets and TCP with its own caller authentication.</p>
-</section>
-<section id="docker"><h2>Manage Docker container slaves</h2>
-<p>Use a Linux host with Docker Engine running. Give the execution user access to the trusted Engine. Use the native Linux release and a static Linux slave that matches the Engine architecture.</p>
-<p>Set <code>EWE_SANDBOX_SLAVE</code> to the absolute path of that slave. These commands use the embedded guest in the native Linux host cache. If you use a different static guest, set its absolute path before running the script.</p>
-<pre><code>arch=$(uname -m)
-cache=${EWE_SANDBOX_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/ewe-sandbox}
-export EWE_SANDBOX_SLAVE=&quot;$cache/tools/guest/$arch/agent_sandbox&quot;
-test -x &quot;$EWE_SANDBOX_SLAVE&quot;
-curl -fsSLO https://ewe-studios.github.io/agent-sandbox/docker-control.sh
-bash docker-control.sh</code></pre>
-<pre class="output"><code>Hello from a Docker slave.</code></pre>
-<p>The script starts <code>serve</code> on a private Unix socket. It creates one Alpine container, runs a command, stops the container, and lists the remaining sandboxes.</p>
-<p>The Docker driver starts the slave in the container and selects the private link. On Linux the Engine must see the same absolute run-directory path as the control plane.</p>
-<p>With Docker Desktop on macOS, file sharing cannot carry this Unix link. Use a Linux Docker host or the documented TCP slave link with <code>--network host</code>.</p>
-<p>The Docker socket grants full control of the Engine. Keep it away from the sandbox workload. Use a dedicated Engine for stronger separation.</p>
-<p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/docs/sandbox.md#use-docker">Docker installation and macOS transport</a> · <a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/infrastructure/sandbox_control_image/README.md">Run the control plane in a container</a></p></section>
-
+    <div class="hero">
+      <h1>Run locally</h1>
+      <p><a href="./#local">Read these instructions in the main operator guide.</a></p>
+    </div>
+    <ul>
+      <li><a href="./#same-host">Call a slave on the same host</a></li>
+      <li><a href="./#docker">Manage Docker container slaves</a></li>
+    </ul>
   </main>
-  <footer><a href="./">Operator guide</a><a href="https://github.com/ewe-studios/ewe_platform/pull/1617">Source preview</a></footer>
 </body>
 </html>

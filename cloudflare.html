@@ -4,86 +4,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Run a Cloudflare container · Agent Sandbox</title>
+  <link rel="canonical" href="https://ewe-studios.github.io/agent-sandbox/">
   <link rel="stylesheet" href="./style.css">
+  <script src="./guide-redirect.js" defer></script>
 </head>
 <body>
-  <header class="bar">
-    <a class="brand" href="./">Agent Sandbox</a>
-    <nav aria-label="Guides">
-      <a href="./#install">Install</a>
-      <a href="./local.html">Local control</a>
-      <a href="./build.html">Kernels and images</a>
-      <a href="./cloudflare.html">Cloudflare</a>
-    </nav>
-  </header>
+  <header class="bar"><a class="brand" href="./">Agent Sandbox</a></header>
   <main>
-    <div class="hero"><h1>Run a Cloudflare container</h1><p>Deploy a private control plane and stream an agent reply from one selected container.</p></div>
-    <section id="accounts"><h2>Set up the account and credentials</h2>
-<p>Enable Cloudflare Workers and Containers. Configure the account's <code>workers.dev</code> subdomain and enable Zero Trust if you use Cloudflare Access.</p>
-<p>Keep deployment and caller credentials separate. Give the deployment token Workers Scripts Edit, Containers write access, and Workers AI Read for this account.</p>
-<table><thead><tr><th>Value</th><th>Where it belongs</th></tr></thead><tbody>
-<tr><th><code>CLOUDFLARE_ACCOUNT_ID</code>, <code>CLOUDFLARE_API_TOKEN</code></th><td>The deployment shell. Keep the token in your secret manager.</td></tr>
-<tr><th><code>SANDBOX_TOKEN</code></th><td>The standalone protected control plane. The deploy command stores it as a Worker secret from <code>--token-file</code>. The client reads the same private file.</td></tr>
-<tr><th>Cloudflare Access service token</th><td>The private interactive demo caller. Set its client identifier and secret only in the caller's shell.</td></tr>
-<tr><th><code>EWE_SANDBOX_SERVICE_TOKEN</code></th><td>Internal sandbox service credential. The selected Durable Object generates and stores it. It passes the same value to its container's slave on restarts. The operator does not set it.</td></tr>
-<tr><th><code>OPENROUTER_API_KEY</code></th><td>The demo Rust task uploads this input as a Worker secret. The llama.cpp path uses local model weights.</td></tr>
-</tbody></table>
-<p><a href="https://developers.cloudflare.com/workers/configuration/cloudflare-access/">Protect a Worker before sharing it</a> · <a href="https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/">Create an Access service token and Service Auth policy</a></p>
-</section>
-<section id="deployment"><h2>Build and deploy the private model demo</h2>
-<p>This procedure uses source preview commands. The released v0.0.8 client does not provide <code>deploy cloudflare</code> or <code>create cloudflare container</code>.</p>
-<p>Build on AMD64 Ubuntu 24.04 with Docker, mise, the pinned Rust toolchain, clang, libclang, CMake, pkg-config, and the Protocol Buffers compiler.</p>
-<p>Use your secret manager to supply the following three deployment environment variables. The project task also supports a different Worker bundle or Docker image through its help options.</p>
-<pre><code>git clone https://github.com/ewe-studios/ewe_platform.git
-cd ewe_platform
-git checkout --detach 108f5efbcf52bd311557c2bc9983fc60b606a564
-git submodule update --init --depth 1 tools/llama.cpp
-sudo apt-get install -y clang libclang-dev cmake pkg-config protobuf-compiler
-cargo install --locked worker-build --version 0.8.7
-cd examples/cf-sandbox-demo
-: &quot;${CLOUDFLARE_ACCOUNT_ID:?set the Cloudflare account identifier}&quot;
-: &quot;${CLOUDFLARE_API_TOKEN:?load the scoped deployment token}&quot;
-: &quot;${OPENROUTER_API_KEY:?load the model provider key for the demo task}&quot;
-export CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN OPENROUTER_API_KEY
-name=&quot;ewe-sandbox-rust-$(openssl rand -hex 8)&quot;
-printf &#x27;%s\n&#x27; &quot;$name&quot;</code></pre>
-<p>Protect this Worker hostname with a hostname-based Cloudflare Access application before running the deployment. Use the printed name and your account's subdomain. Grant the service token access to this hostname.</p>
-<pre><code>mise run build
-docker build --platform linux/amd64 --tag ewe-cf-guide:local .
-cargo run --locked -- tasks deploy --name &quot;$name&quot; --guest-image ewe-cf-guide:local</code></pre>
-<p>The command prints Address, Deployment, and Image. Keep the address private. Read the exact registry tag from the Image line or compute it from the local Docker image identifier.</p>
-<p>This interactive Worker is one shared workspace. All authorized callers share its sandbox list. The bearer-token command service is a different deployment configuration.</p>
-<p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/examples/cf-sandbox-demo/README.md#deploy-the-project-with-its-rust-task">Project build, access, and deployment details</a> · <a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/docs/sandbox.md#deploy-a-cloudflare-control-plane">Deploy the separate bearer-token control plane</a></p></section>
-<section id="turn"><h2>Run an agent turn in a selected container</h2>
-<p>In a separate caller shell, load the Cloudflare Access service token. Use the HTTPS address printed by your deployment.</p>
-<pre><code>: &quot;${CLOUDFLARE_ACCESS_CLIENT_ID:?load the Access service token client identifier}&quot;
-: &quot;${CLOUDFLARE_ACCESS_CLIENT_SECRET:?load the Access service token secret}&quot;
-export CLOUDFLARE_ACCESS_CLIENT_ID CLOUDFLARE_ACCESS_CLIENT_SECRET
-curl -fsSLO https://ewe-studios.github.io/agent-sandbox/cloudflare-model.py
-python3 cloudflare-model.py https://YOUR-PRIVATE-WORKER.YOUR-SUBDOMAIN.workers.dev</code></pre>
-<p>The program creates one local-model container and keeps its sandbox identifier. It sends a prompt to that identifier's chat route and checks the selected sandbox and model response headers.</p>
-<p>The Worker routes the request through the sandbox's Durable Object and slave. The slave forwards the allowed agent remote procedure calls to <code>ai_agentrpc</code>. The service uses llama.cpp and the image's SmolLM2 weights. The GGUF file stores those weights.</p>
-<p>The program streams the text and stops only the sandbox it created. If the response fails before it prints an identifier, check the private page and stop the sandbox from this run. The text can vary. Expect a response that mentions Paris and a line that confirms the sandbox stopped.</p>
-<p>The model route rejects public command execution and file requests. Use the protected control plane or the demo's other supported paths for command execution.</p>
-<p><a href="https://github.com/ewe-studios/ewe_platform/blob/108f5efbcf52bd311557c2bc9983fc60b606a564/specifications/92-sandbox-and-agent-rpc-closure/progress.md">Recorded live evidence for selected local-model containers</a> · <a href="./cloudflare-model.py">Worked Python caller</a></p></section>
-<section id="protected"><h2>Check the separate bearer-token control plane</h2>
-<p>The source checkout also includes a protected command-service deployment test. Run it from the demo directory after the build above. The test deploys a different Worker under a fresh name.</p>
-<pre><code>cargo install --locked --path ../../backends/foundation_sandbox --no-default-features \
-  --features deploy-cloudflare-cli --bin agent_sandbox
-EWE_DEMO_GUEST_IMAGE=ewe-cf-guide:local test/rust-deploy.sh</code></pre>
-<p>The harness generates a private caller file, supplies it to the deploy command, and verifies that a wrong token is rejected. It creates, executes in, and stops a selected container.</p>
-<p>It removes the temporary caller files and its Worker, application, and registry image. The Cloudflare deployment token stays in the deploy shell.</p>
-</section>
-<section id="cleanup"><h2>Remove the disposable deployment</h2>
-<p>Return to the deployment shell and the source directory. Use the name assigned above. Stop any live sandboxes in the private page first.</p>
-<pre><code>tag=$(docker image inspect --format &#x27;{{.Id}}&#x27; ewe-cf-guide:local)
-python3 test/remove-preview.py &quot;$name&quot; --image-tag &quot;${tag#sha256:}&quot;
-docker image rm ewe-cf-guide:local</code></pre>
-<p>The cleanup script verifies that the exact preview Worker, container application, and registry image are absent. It refuses names outside the demo's preview naming pattern.</p>
-<p>Remove the Access rule or disposable service token when no other deployment uses it.</p>
-</section>
-
+    <div class="hero">
+      <h1>Run a Cloudflare container</h1>
+      <p><a href="./#cloudflare">Read these instructions in the main operator guide.</a></p>
+    </div>
+    <ul>
+      <li><a href="./#accounts">Set up the account and credentials</a></li>
+      <li><a href="./#deployment">Build and deploy the private model demo</a></li>
+      <li><a href="./#turn">Run an agent turn in a selected container</a></li>
+      <li><a href="./#protected">Check the separate bearer-token control plane</a></li>
+      <li><a href="./#cleanup">Remove the disposable deployment</a></li>
+    </ul>
   </main>
-  <footer><a href="./">Operator guide</a><a href="https://github.com/ewe-studios/ewe_platform/pull/1617">Source preview</a></footer>
 </body>
 </html>

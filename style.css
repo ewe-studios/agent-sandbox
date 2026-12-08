@@ -38,3 +38,7 @@ dt { font-weight: 725; }
 dd { margin: .25rem 0 0; color: var(--muted); }
 .preview { border: 1px solid var(--rule); background: #e7efe9; border-radius: .45rem; margin: 0 0 2rem; padding: 1rem; }
 footer { border-top: 1px solid var(--rule); padding-block: 1.1rem 2rem; }
+
+.guide-group > nav { margin: 1rem 0 1.5rem; }
+.guide-group > section { padding-block: 1.5rem; }
+.guide-group h3 { font-size: 1.35rem; line-height: 1.25; margin: 0 0 .75rem; }
