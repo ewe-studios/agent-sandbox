@@ -70,7 +70,7 @@ jobs:
           from re import search, S
           import sys
 
-          page = Path("index.html").read_text()
+          page = Path("release-v0.0.8.html").read_text()
           guest = page.split('<section id="guest"', 1)[1].split('</section>', 1)[0]
           command = search(r"<pre><code>(.*?)</code></pre>", guest, S)[1]
           Path(sys.argv[1]).write_text(unescape(command) + "\n")
