@@ -12,6 +12,7 @@
     <a class="brand" href="./">Agent Sandbox</a>
     <nav aria-label="Guide">
       <a href="#install">Install</a>
+      <a href="#host-setup">Host setup</a>
       <a href="#local">Local control</a>
       <a href="#sample">Firecracker</a>
       <a href="#build">Kernels and images</a>
@@ -32,6 +33,7 @@
       <nav aria-labelledby="tasks-title">
         <dl class="flow">
           <div><dt><a href="#install">Install Agent Sandbox</a></dt><dd>Download the stable command and set up the supported runtime on your host.</dd></div>
+          <div><dt><a href="#host-setup">Set up a remote Linux host</a></dt><dd>Enroll a client with one signed invitation, then run a named Docker sandbox.</dd></div>
           <div><dt><a href="#same-host">Start a slave on a Linux host</a></dt><dd>Start the released slave on a private Unix socket and check the status of named host slaves.</dd></div>
           <div><dt><a href="#docker">Run a slave in Docker</a></dt><dd>Start a host control plane, create a Docker guest, and run a command in it.</dd></div>
           <div><dt><a href="#sample">Try Firecracker</a></dt><dd>Check the Linux host and boot a guest that prints a reply.</dd></div>
@@ -62,6 +64,96 @@ agent_sandbox --help</code></pre>
       </table>
       <p>Match the Linux guest, kernel, and disk to the execution host architecture. Run <code>agent_sandbox doctor</code> on a local execution host to check its drivers. Linux Firecracker and libkrun need Kernel-based Virtual Machine (KVM) access. Apple Silicon libkrun needs the Apple Hypervisor Framework and a compatible libkrun installation.</p>
       <p>Help lists the available commands, including <code>doctor</code>, <code>run</code>, and <code>serve</code>.</p>
+    </section>
+
+    <section class="guide-group" id="host-setup" aria-labelledby="host-setup-title">
+      <h2 id="host-setup-title">Set up a remote Linux host</h2>
+      <p>Managed enrollment uses mutual Transport Layer Security (mTLS). The host and client each verify the other's certificate.</p>
+      <p class="preview"><strong>Source preview.</strong> These commands use a preview <code>ewe_sandbox</code> build. The stable v0.0.8 installer provides <code>agent_sandbox</code> for the <a href="#local">local examples</a>.</p>
+      <nav aria-label="Remote host setup">
+        <a href="#managed-enrollment">Managed enrollment</a>
+        <a href="#host-bearer">Certificate and bearer token</a>
+        <a href="#host-preview-build">Build the preview operator</a>
+      </nav>
+
+      <section id="managed-enrollment" aria-labelledby="managed-enrollment-title">
+        <h3 id="managed-enrollment-title">Enroll with one signed invitation</h3>
+        <p>Build the <a href="#host-preview-build">preview operator</a> on the Linux execution host and the client. Start Docker Engine on the execution host.</p>
+        <ol>
+          <li>
+            <p><strong>Linux host terminal.</strong> Replace <code>192.0.2.24</code> with the host's local network address. Keep this terminal open.</p>
+            <pre><code>export EWE_SANDBOX_STATE_DIR="$HOME/.local/state/ewe-sandbox"
+export EWE_SANDBOX_SLAVE="$HOME/.local/libexec/ewe-sandbox/agent_sandbox-guest"
+ewe_sandbox serve --listen tcp:192.0.2.24:7070 --driver-order docker</code></pre>
+            <p>The listener creates its keys on first use. Keep its user-owned state directory across restarts. Limit firewall access to your client and the selected port.</p>
+          </li>
+          <li>
+            <p><strong>Client terminal.</strong> Use an authenticated Secure Shell (SSH) connection to the host account that runs the service. Replace the SSH destination and address in the command.</p>
+            <pre><code>ssh -T operator@linux-host.example 'EWE_SANDBOX_STATE_DIR="$HOME/.local/state/ewe-sandbox" "$HOME/.local/bin/ewe_sandbox" invite --endpoint https://192.0.2.24:7070 --valid-for-seconds 600' |
+  ewe_sandbox hosts add https sandbox-host</code></pre>
+            <p>The pipe sends the signed invitation to standard input. The invitation expires after ten minutes and permits one enrollment. Keep it out of command arguments, messages, and logs.</p>
+            <p>The client checks the intended server, creates its private key locally, and saves its host registration.</p>
+          </li>
+          <li>
+            <p><strong>Client terminal.</strong> Create a named sandbox, run a command, then stop the sandbox.</p>
+            <pre><code>ewe_sandbox create --host sandbox-host --name lan-demo --driver docker --image alpine:3.22
+ewe_sandbox exec --host sandbox-host --name lan-demo -- /bin/echo hello
+ewe_sandbox stop --host sandbox-host --name lan-demo --require-clean</code></pre>
+            <p>The guest prints <code>hello</code>. Stop the sandbox before you stop the control plane.</p>
+          </li>
+          <li>
+            <p><strong>New client terminal.</strong> Check the host with the saved registration. Keep the same client account and configuration directory.</p>
+            <pre><code>"$HOME/.local/bin/ewe_sandbox" list --host sandbox-host</code></pre>
+            <p>The new process uses the saved client certificate. The stopped sandbox is absent from the list.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section id="host-bearer" aria-labelledby="host-bearer-title">
+        <h3 id="host-bearer-title">Supply a server certificate and bearer token</h3>
+        <p>Use this option when you manage the server certificate and bearer token. Use a separate listener and a different registration name if you keep both examples.</p>
+        <p><strong>Linux host terminal.</strong> Use a certificate that matches the address clients use. Keep the token and server key in private files.</p>
+        <pre><code>control="$HOME/.config/ewe-sandbox-control"
+export EWE_SANDBOX_SLAVE="$HOME/.local/libexec/ewe-sandbox/agent_sandbox-guest"
+ewe_sandbox serve --listen tcp:192.0.2.24:7071 --driver-order docker \
+  --tls-cert "$control/server.pem" --tls-key "$control/server-key.pem" \
+  --token-file "$control/token"</code></pre>
+        <p><strong>Client terminal.</strong> Transfer the public certificate authority (CA) file and token through your private administrative channel. Keep the server key on the host.</p>
+        <pre><code>trust="$HOME/.config/ewe-sandbox-trust"
+chmod 600 "$trust/token"
+ewe_sandbox hosts add https sandbox-host-bearer --endpoint https://192.0.2.24:7071 \
+  --ca-file "$trust/ca.pem" --token-file "$trust/token"
+ewe_sandbox list --host sandbox-host-bearer</code></pre>
+        <p>Use <code>--host sandbox-host-bearer</code> in the same named sandbox commands. Protect the token and store it outside source control.</p>
+      </section>
+
+      <section id="host-preview-build" aria-labelledby="host-preview-build-title">
+        <h3 id="host-preview-build-title">Build the preview operator</h3>
+        <p>Use Git, rustup, Python 3, mise, and the repository's Protocol Buffers compiler pin. Build on the Linux host and the macOS or Linux client.</p>
+        <pre><code>git clone https://github.com/ewe-studios/ewe_platform.git
+cd ewe_platform
+git checkout 49c6c0aa723018f39ec01ff96cc48ca679a1ee01
+mise install protoc
+mise exec protoc -- cargo build --locked --profile uat -p foundation_sandbox \
+  --no-default-features --features operator-cli,docker --bin ewe_sandbox
+cargo_target=$(cargo metadata --locked --no-deps --format-version 1 |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')
+install -d "$HOME/.local/bin"
+install -m 0755 "$cargo_target/uat/ewe_sandbox" "$HOME/.local/bin/ewe_sandbox"
+export PATH="$HOME/.local/bin:$PATH"
+ewe_sandbox invite --help</code></pre>
+        <p>On the Linux execution host, build the matching guest command from the same checkout. Use the same <code>cargo_target</code> variable.</p>
+        <pre><code>guest_target="$(uname -m)-unknown-linux-musl"
+rustup target add "$guest_target"
+RUSTFLAGS="-C linker=rust-lld -C link-self-contained=yes" \
+  mise exec protoc -- cargo build --locked --profile agent -p foundation_sandbox \
+    --target "$guest_target" --no-default-features --features cli,guest-services \
+    --bin agent_sandbox
+install -d "$HOME/.local/libexec/ewe-sandbox"
+install -m 0755 "$cargo_target/$guest_target/agent/agent_sandbox" \
+  "$HOME/.local/libexec/ewe-sandbox/agent_sandbox-guest"</code></pre>
+        <p><a href="https://github.com/ewe-studios/ewe_platform/blob/49c6c0aa723018f39ec01ff96cc48ca679a1ee01/docs/sandbox.md#register-a-native-https-host-on-the-local-network">Native host operator guide at the preview revision</a></p>
+      </section>
     </section>
 
     <section class="guide-group" id="local" aria-labelledby="local-title">
@@ -108,7 +200,7 @@ agent_sandbox stop --connect "$address" "$sandbox"</code></pre>
     <section id="control">
       <h2>Where commands run</h2>
       <dl class="flow">
-        <div><dt>Client</dt><dd>Send a request with <code>agent_sandbox</code>. For remote requests, supply the control plane address and a protected caller token.</dd></div>
+        <div><dt>Client</dt><dd>Send a request with <code>agent_sandbox</code>. For a new remote Linux host, <a href="#managed-enrollment">enroll a client and use its saved host name</a>. For a bearer listener, supply its protected caller token.</dd></div>
         <div><dt>Control plane</dt><dd>Select an execution driver and manage the sandbox lifecycle. Use <code>run</code> for a one-shot local command or <code>serve</code> for a persistent native control plane.</dd></div>
         <div><dt>Linux guest</dt><dd>The sandbox slave starts commands and returns their output. The driver owns the VM or container boundary.</dd></div>
       </dl>
