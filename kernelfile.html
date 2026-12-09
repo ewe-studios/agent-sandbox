@@ -68,14 +68,14 @@ PROFILE firecracker</code></pre>
     <section id="release-kernels" aria-labelledby="release-kernels-title">
       <h2 id="release-kernels-title">Preview kernel names</h2>
       <p>The staged catalog provides <code>ewe/linux-kernel:6.1.155</code> for Firecracker and <code>ewe/linux-kernel:6.12.62</code> for libkrun. Install the catalog on the execution host before you select a name.</p>
-      <p>With remote <code>create --kernel PATH</code>, the execution host resolves the path on its own filesystem.</p>
+      <p>With remote <code>create --kernel PATH</code>, the client sends the pathname without the file bytes. The execution host resolves that path on its own filesystem.</p>
       <p><a href="./#release-assets">Install the staged catalog</a> on the enrolled execution host. In the client terminal, replace <code>baremetal</code> with the saved host name.</p>
       <pre><code>ewe_sandbox create --host baremetal --name alpine-demo --driver firecracker \
   --image ewe/alpine:3.22.8 --kernel-name ewe/linux-kernel:6.1.155
 ewe_sandbox exec --host baremetal --name alpine-demo -- /bin/uname -r
 ewe_sandbox stop --host baremetal --name alpine-demo</code></pre>
       <p>The guest reports kernel <code>6.1.155</code>. This sequence uses the verified preview catalog.</p>
-      <p>Guest file uploads write into an already running sandbox. The <a href="https://github.com/ewe-studios/ewe_platform/blob/fix/sandbox-post-merge-green/specifications/100-sandbox-hosts-and-deployment/features/04-project-deployment/feature.md">project deployment plan</a> calls for one verified transfer of a local custom kernel and matching guest disk before boot. That transfer is pending.</p>
+      <p>Guest file uploads write into an already running sandbox. The <a href="https://github.com/ewe-studios/ewe_platform/blob/fix/sandbox-post-merge-green/specifications/100-sandbox-hosts-and-deployment/features/04-project-deployment/feature.md">project deployment plan</a> plans one transfer of a client-local kernel and matching guest disk. The planned path supports any authenticated client, including another control plane through the public library. The client streams the files. The execution host verifies and stores them before it boots the guest. That transfer is pending.</p>
     </section>
   </main>
   <footer>
