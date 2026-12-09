@@ -75,7 +75,7 @@ PROFILE firecracker</code></pre>
 ewe_sandbox exec --host baremetal --name alpine-demo -- /bin/uname -r
 ewe_sandbox stop --host baremetal --name alpine-demo</code></pre>
       <p>The guest reports kernel <code>6.1.155</code>. This sequence uses the verified preview catalog.</p>
-      <p>Guest file uploads write into an already running sandbox. The <a href="https://github.com/ewe-studios/ewe_platform/blob/fix/sandbox-post-merge-green/specifications/100-sandbox-hosts-and-deployment/features/04-project-deployment/feature.md">project deployment plan</a> plans one transfer of a client-local kernel and matching guest disk. The planned path supports any authenticated client, including another control plane through the public library. The client streams the files. The execution host verifies and stores them before it boots the guest. That transfer is pending.</p>
+      <p>Guest file uploads write into an already running sandbox. The <a href="https://github.com/ewe-studios/ewe_platform/blob/664051a305b9595b50532917302889c85a86b6e8/specifications/100-sandbox-hosts-and-deployment/features/04-project-deployment/feature.md">project deployment plan</a> plans one transfer of a client-local kernel and matching guest disk. The planned path supports any authenticated client, including another control plane through the public library. The client streams the files. The execution host verifies and stores them before it boots the guest. That transfer is pending.</p>
     </section>
   </main>
   <footer>
