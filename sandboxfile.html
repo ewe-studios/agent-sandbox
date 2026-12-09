@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build and reuse sandbox images.">
+  <title>Sandboxfile · Agent Sandbox</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="./">Agent Sandbox</a>
+    <nav aria-label="Guide pages">
+      <a href="./">Home</a>
+      <a href="./sandboxfile.html" aria-current="page">Sandboxfile</a>
+      <a href="./kernelfile.html">Kernelfile</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>Sandboxfile</h1>
+      <p>Choose a base image, add your program, and build a reusable filesystem.</p>
+      <nav aria-label="On this page">
+        <a href="#author">Author</a>
+        <a href="#bases">Reuse a base</a>
+        <a href="#local">Local</a>
+        <a href="#docker">Docker</a>
+        <a href="#firecracker">Firecracker</a>
+        <a href="#cloudflare">Cloudflare</a>
+      </nav>
+    </div>
+
+    <section id="author" aria-labelledby="author-title">
+      <h2 id="author-title">Author a project</h2>
+      <p>Save <code>Sandboxfile</code> in the project directory. Start with one <code>FROM</code> instruction.</p>
+      <p><strong>Sandboxfile</strong></p>
+      <pre><code>FROM alpine:3.22
+ADD --mode 0755 hello.sh /usr/local/bin/hello
+CMD ["/usr/local/bin/hello"]</code></pre>
+      <p><strong>hello.sh</strong></p>
+      <pre><code>#!/bin/sh
+printf '%s\n' 'Hello from the sandbox.'</code></pre>
+      <p><code>ADD</code> reads a file from the project and writes it into the image. <code>CMD</code> records the intended command in the image manifest.</p>
+      <p>Supply the program after <code>--</code> when you use <code>ewe_sandbox run</code> or <code>exec</code>. Creating a sandbox starts the control service.</p>
+      <p>Use a matching preview operator and guest for <code>ADD</code>. The stable v0.0.8 guest has an <a href="https://github.com/ewe-studios/ewe_platform/issues/1666">ADD limitation</a>.</p>
+    </section>
+
+    <section id="bases" aria-labelledby="bases-title">
+      <h2 id="bases-title">Prebuild and reuse a base</h2>
+      <p>Build a base from its own project directory. Give it a tag on the execution host.</p>
+      <pre><code>ewe_sandbox image build --tag app-base .</code></pre>
+      <p>In a second project on that host, start the recipe with <code>FROM image:app-base</code>. The image store can also select a content key.</p>
+      <table>
+        <thead><tr><th scope="col">Location</th><th scope="col">Sandboxfile base</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Local image store</th><td><code>FROM image:app-base</code></td></tr>
+          <tr><th scope="row">Local Docker Engine</th><td><code>FROM docker:python:3.12-slim</code></td></tr>
+          <tr><th scope="row">GitHub Container Registry</th><td><code>FROM oci:ghcr.io/example-org/app-base:1.0.0</code>. Use an operator build with registry import support.</td></tr>
+          <tr><th scope="row">Local root filesystem archive</th><td><code>FROM tar:rootfs.tar.gz</code>. Supply a tar archive that contains the root filesystem.</td></tr>
+        </tbody>
+      </table>
+      <p>For a GitHub release asset or another HTTPS download, download the root filesystem archive first. Verify its published checksum, save it in the project, and use <code>FROM tar:rootfs.tar.gz</code>.</p>
+      <p>Direct GitHub release URLs and arbitrary <code>https:</code> references are unavailable as <code>FROM</code> bases. <code>FETCH</code> adds a downloaded file with a checksum after the base is selected.</p>
+    </section>
+
+    <section id="local" aria-labelledby="local-title">
+      <h2 id="local-title">Build and use locally</h2>
+      <p>On a supported build host, run these commands from the directory that holds both files.</p>
+      <pre><code>ewe_sandbox image build --tag hello .
+ewe_sandbox run --image hello -- /usr/local/bin/hello</code></pre>
+      <p>The preview also exports <code>builds/guest.ext4</code>, <code>builds/guest.json</code>, and <code>builds/guest.sha256</code>. Use a matching architecture.</p>
+    </section>
+
+    <section id="docker" aria-labelledby="docker-title">
+      <h2 id="docker-title">Use Docker</h2>
+      <p><code>FROM docker:</code> imports a Docker Engine image as the base of a sandbox image. The Docker driver starts a Docker Engine image directly.</p>
+      <p>For Docker execution, save this companion <code>Dockerfile</code> in the same directory.</p>
+      <pre><code>FROM alpine:3.22
+COPY --chmod=0755 hello.sh /usr/local/bin/hello</code></pre>
+      <pre><code>docker build -t hello-docker .
+ewe_sandbox run --driver docker --image hello-docker -- /usr/local/bin/hello</code></pre>
+      <p>The exported <code>guest.ext4</code> is a virtual machine disk. Docker uses the Docker image produced by <code>docker build</code>.</p>
+    </section>
+
+    <section id="firecracker" aria-labelledby="firecracker-title">
+      <h2 id="firecracker-title">Use Firecracker</h2>
+      <p>Build the image on a Linux host with Kernel-based Virtual Machine (KVM) access. Select the image tag and Firecracker driver.</p>
+      <pre><code>ewe_sandbox run --driver firecracker --image hello -- /usr/local/bin/hello</code></pre>
+      <p>Follow <a href="./kernelfile.html#use-kernel">Use a built kernel</a> to supply a matching guest kernel.</p>
+    </section>
+
+    <section id="cloudflare" aria-labelledby="cloudflare-title">
+      <h2 id="cloudflare-title">Use Cloudflare</h2>
+      <p>Cloudflare uses a Worker control plane and a Linux container image. Build the program into a compatible Linux container image and prepare the Worker bundle.</p>
+      <p>The preview Sandboxfile parser recognizes <code>FROM ewe/Cloudflare:&lt;version&gt;</code> and <code>FROM Cloudflare/wrangler:&lt;version&gt;</code> for pinned Worker toolchains. These selectors are for Worker projects, separate from guest filesystem bases.</p>
+      <p>Use the <a href="./#cloudflare">Cloudflare setup guide</a> to provision and register the actual control-plane endpoint. A native <code>guest.ext4</code> cannot be deployed as a Cloudflare container.</p>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a>
+    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a>
+  </footer>
+</body>
+</html>

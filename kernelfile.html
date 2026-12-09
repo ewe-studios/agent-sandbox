@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build and select a Linux guest kernel.">
+  <title>Kernelfile · Agent Sandbox</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="./">Agent Sandbox</a>
+    <nav aria-label="Guide pages">
+      <a href="./">Home</a>
+      <a href="./sandboxfile.html">Sandboxfile</a>
+      <a href="./kernelfile.html" aria-current="page">Kernelfile</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>Kernelfile</h1>
+      <p>Build a Linux kernel for the driver and processor used by a virtual machine.</p>
+      <nav aria-label="On this page">
+        <a href="#recipe">Recipe</a>
+        <a href="#build">Build</a>
+        <a href="#output">Outputs</a>
+        <a href="#use-kernel">Use a built kernel</a>
+      </nav>
+    </div>
+
+    <section id="recipe" aria-labelledby="recipe-title">
+      <h2 id="recipe-title">Write a minimal recipe</h2>
+      <p>Save this text as <code>Kernelfile</code> in the project directory, alongside <a href="./sandboxfile.html">Sandboxfile</a>.</p>
+      <pre><code>FROM linux:6.1.155
+PROFILE firecracker</code></pre>
+      <p>The profile supplies defaults for Firecracker. A <code>CONFIG</code> instruction can add a relative configuration fragment.</p>
+      <p>The portable kernel commands require the preview operator. Stable v0.0.8 uses a released default kernel.</p>
+    </section>
+
+    <section id="build" aria-labelledby="build-title">
+      <h2 id="build-title">Build both architectures</h2>
+      <p>Use a Linux build host with the kernel build tools for your targets. Run from the directory that contains the Kernelfile.</p>
+      <pre><code>ewe_sandbox kernel build --all</code></pre>
+      <p>For one architecture, use <code>ewe_sandbox kernel build --amd64</code> or <code>ewe_sandbox kernel build --arm64</code>.</p>
+      <p>For both outputs, keep <code>PROFILE firecracker</code> without an architecture suffix.</p>
+    </section>
+
+    <section id="output" aria-labelledby="output-title">
+      <h2 id="output-title">Find the output files</h2>
+      <table>
+        <thead><tr><th scope="col">Target</th><th scope="col">Kernel path</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">AMD64 (x86-64)</th><td><code>builds/amd64/vmlinux</code></td></tr>
+          <tr><th scope="row">Arm64</th><td><code>builds/arm64/Image</code></td></tr>
+        </tbody>
+      </table>
+      <p>Each target directory also contains <code>resolved.config</code>, <code>build.json</code>, and <code>SHA256SUMS</code>.</p>
+      <p>Use the kernel and guest image for the same architecture. Verify the checksums after copying the files.</p>
+    </section>
+
+    <section id="use-kernel" aria-labelledby="use-kernel-title">
+      <h2 id="use-kernel-title">Use a built kernel with Firecracker</h2>
+      <p>On an AMD64 Linux execution host with Kernel-based Virtual Machine (KVM) access, use the <a href="./sandboxfile.html#local">hello image</a> and its explicit kernel.</p>
+      <pre><code>ewe_sandbox run --driver firecracker --image hello \
+  --kernel ./builds/amd64/vmlinux -- /usr/local/bin/hello</code></pre>
+      <p>On a compatible Arm64 Firecracker host, select <code>./builds/arm64/Image</code> and the Arm64 build of the image.</p>
+      <p>For a named remote sandbox, place the kernel on the execution host. Use the absolute path that the remote control plane can read.</p>
+      <pre><code>ewe_sandbox create --host baremetal --name hello --driver firecracker \
+  --image hello --kernel /srv/sandbox/hello/builds/amd64/vmlinux</code></pre>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a>
+    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a>
+  </footer>
+</body>
+</html>

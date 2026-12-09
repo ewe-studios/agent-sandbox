@@ -3,32 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Install Agent Sandbox, register a remote host, and prepare a Firecracker project.">
-  <title>Agent Sandbox · Operator guide</title>
+  <meta name="description" content="Run a service or an agent with Agent Sandbox.">
+  <title>Service sandbox</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <header class="bar">
     <a class="brand" href="./">Agent Sandbox</a>
-    <nav aria-label="Operator guide">
-      <a href="#install">Install</a>
-      <a href="#host-setup">Linux hosts</a>
-      <a href="#cloudflare">Cloudflare</a>
-      <a href="#build">Project files</a>
-      <a href="#deploy">Deploy</a>
+    <nav aria-label="Guide pages">
+      <a href="./" aria-current="page">Home</a>
+      <a href="./sandboxfile.html">Sandboxfile</a>
+      <a href="./kernelfile.html">Kernelfile</a>
     </nav>
   </header>
-
   <main>
+    <div class="hero">
+      <h1>Service sandbox</h1>
+      <p>Run a service or an agent on your machine, on a remote Linux host, or in a Cloudflare container.</p>
+      <nav aria-label="On this page">
+        <a href="#install">Install</a>
+        <a href="#local">Local control</a>
+        <a href="#host-setup">Remote hosts</a>
+        <a href="#docker">Docker</a>
+        <a href="#sample">Firecracker</a>
+        <a href="#build">Kernels and images</a>
+        <a href="#cloudflare">Cloudflare</a>
+      </nav>
+    </div>
     <section id="install" aria-labelledby="install-title">
-      <h1 id="install-title">Install Agent Sandbox</h1>
+      <h2 id="install-title">Install Agent Sandbox</h2>
       <p>Install the command on your client and on each Linux execution host.</p>
       <p><strong>Current stable release v0.0.8.</strong> The public installer provides <code>agent_sandbox</code>. Use Bash, curl, and Python 3.</p>
       <pre><code>curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash</code></pre>
       <p>Open a new terminal if your current shell cannot find the command.</p>
-      <p class="preview"><strong>Operator preview.</strong> The named-host and project commands below use a preview <code>ewe_sandbox</code> build. The public stable installer does not provide this build.</p>
+      <p class="preview" id="host-preview-build"><strong>Operator preview.</strong> The named-host and project commands below use a preview <code>ewe_sandbox</code> build. The public stable installer does not provide this build.</p>
       <p>If you have the matching preview package, run <code>ewe_sandbox install</code> on each execution host. The command sets up the tools and guest for that host. Complete the <a href="./release-v0.0.8.html#install">v0.0.8 guide</a> if you use the stable package.</p>
       <p><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a> · <a href="https://github.com/ewe-studios/ewe_platform/tree/49c6c0aa723018f39ec01ff96cc48ca679a1ee01">Preview source</a></p>
+    </section>
+
+    <section id="local" aria-labelledby="local-title">
+      <h2 id="local-title">Local control</h2>
+      <p>A host is where the control plane runs. Use localhost, a bare-metal server, or a virtual private server (VPS).</p>
+      <p>A driver determines how that host runs your program. Pick a driver the execution host supports.</p>
+      <table>
+        <thead><tr><th scope="col">Driver</th><th scope="col">Execution</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Docker</th><td>A Linux container in Docker Engine.</td></tr>
+          <tr><th scope="row">Firecracker</th><td>A Linux micro virtual machine on a Linux host with hardware virtualization.</td></tr>
+          <tr><th scope="row">libkrun</th><td>A Linux virtual machine on supported Linux or Apple Silicon macOS hosts.</td></tr>
+          <tr><th scope="row"><code>host</code></th><td>A named process on a supported Linux control plane. It uses the host account's permissions.</td></tr>
+        </tbody>
+      </table>
+      <p>Use the preview operator on a Linux host with Docker Engine. Run from a terminal on that host.</p>
+      <pre><code>ewe_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello</code></pre>
     </section>
 
     <section class="guide-group" id="host-setup" aria-labelledby="host-setup-title">
@@ -48,6 +75,41 @@ ssh -T operator@vps.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoin
       <p id="host-bearer">For independently managed certificates, use the <a href="https://github.com/ewe-studios/ewe_platform/blob/49c6c0aa723018f39ec01ff96cc48ca679a1ee01/docs/sandbox.md#supply-a-server-certificate-and-bearer-token">explicit certificate and bearer token option</a>.</p>
     </section>
 
+    <section id="docker" aria-labelledby="docker-title">
+      <h2 id="docker-title">Docker</h2>
+      <p>Use a named host that can reach Docker Engine. Create a sandbox, run a command, and stop it.</p>
+      <pre><code>ewe_sandbox create --host baremetal --name docker-demo --driver docker --image alpine:3.22
+ewe_sandbox exec --host baremetal --name docker-demo -- /bin/echo hello
+ewe_sandbox stop --host baremetal --name docker-demo --require-clean</code></pre>
+    </section>
+
+    <section id="sample" aria-labelledby="firecracker-title">
+      <h2 id="firecracker-title">Firecracker</h2>
+      <p>Use a Linux host with Kernel-based Virtual Machine (KVM) access. This example starts its default guest.</p>
+      <pre><code>ewe_sandbox create --host baremetal --name vm-demo --driver firecracker
+ewe_sandbox exec --host baremetal --name vm-demo -- /bin/echo hello
+ewe_sandbox stop --host baremetal --name vm-demo --require-clean</code></pre>
+      <p>Use the <a href="./kernelfile.html#use-kernel">custom kernel example</a> to select a built kernel and image.</p>
+    </section>
+
+    <section class="guide-group" id="build" aria-labelledby="build-title">
+      <h2 id="build-title">Kernels and images</h2>
+      <p>A <a href="./sandboxfile.html">Sandboxfile</a> adds your files to a base image. Use it for an ordinary program or an agent.</p>
+      <h3>Ordinary program</h3>
+      <p>Place an executable shell script called <code>hello.sh</code> beside the Sandboxfile.</p>
+      <pre><code>FROM alpine:3.22
+ADD --mode 0755 hello.sh /usr/local/bin/hello
+CMD ["/usr/local/bin/hello"]</code></pre>
+      <h3>Python agent</h3>
+      <p>Place your agent in <code>agent.py</code>. The builder reads the Python base from Docker Engine.</p>
+      <pre><code>FROM docker:python:3.12-slim
+ADD agent.py /app/agent.py
+CMD ["python3", "/app/agent.py"]</code></pre>
+      <p>Both recipes add a file and record a command. Run your program explicitly with <code>run</code> or <code>exec</code>.</p>
+      <p>A <a href="./kernelfile.html">Kernelfile</a> selects a Linux kernel for a virtual machine. It is optional when the driver uses its default kernel.</p>
+      <p id="deploy">Build images on the execution host. Direct project upload and deployment into a named native sandbox remain in development.</p>
+    </section>
+
     <section class="guide-group" id="cloudflare" aria-labelledby="cloudflare-title">
       <h2 id="cloudflare-title">Connect a Cloudflare control plane</h2>
       <p><strong>Provision the service.</strong> Set up a Cloudflare account with Workers and Containers enabled. Publishing needs account deployment credentials and prepared Worker and guest artifacts. Follow the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.8/infrastructure/sandbox_worker/README.md#deploy">Worker provisioning guide</a>.</p>
@@ -55,44 +117,19 @@ ssh -T operator@vps.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoin
       <pre><code>ewe_sandbox hosts add cloudflare edge \
   --endpoint https://sandbox.example.com --token-file ./sandbox-caller.token
 ewe_sandbox list --host edge</code></pre>
-      <p>Registration verifies the endpoint. It does not create a Cloudflare account or deploy a Worker.</p>
-    </section>
-
-    <section class="guide-group" id="build" aria-labelledby="build-title">
-      <h2 id="build-title">Define a Firecracker project</h2>
-      <p>Put these files in one project directory on the execution host. These examples use an x86-64 Linux host.</p>
-      <h3 id="guest">Sandboxfile</h3>
-      <p>Select the guest filesystem and a command to run.</p>
-      <pre><code>FROM alpine:3.22
-CMD ["/bin/sh"]</code></pre>
-      <h3 id="kernel">Kernelfile</h3>
-      <p>Select the Linux source and the Firecracker kernel profile.</p>
-      <pre><code>FROM linux:6.1.155
-PROFILE firecracker/x86_64</code></pre>
-      <p><strong>On the execution host.</strong> With the preview operator and kernel build tools installed, run these commands from that directory.</p>
-      <pre><code>ewe_sandbox image build --tag hello .
-ewe_sandbox kernel build --tag hello-kernel</code></pre>
-    </section>
-
-    <section class="guide-group" id="deploy" aria-labelledby="deploy-title">
-      <h2 id="deploy-title">Create a named Firecracker sandbox</h2>
-      <p><strong>On the client.</strong> Select the registered host and its prepared image and kernel. Use the same host and name for each request.</p>
-      <pre><code>ewe_sandbox create --host baremetal --name hello --driver firecracker \
-  --image hello --kernel-name hello-kernel
-ewe_sandbox exec --host baremetal --name hello -- /bin/echo hello
-ewe_sandbox stop --host baremetal --name hello --require-clean</code></pre>
-      <p class="preview"><strong>Project deployment is pending.</strong> The preview can start a named sandbox from artifacts already available on the execution host. Uploading a project directory and deploying it directly into a named native sandbox is still in development.</p>
-    </section>
-
-    <section id="local" aria-labelledby="local-title">
-      <h2 id="local-title">Use the stable release</h2>
-      <p id="sample">For local Firecracker, Docker, and older command syntax, follow the <a href="./release-v0.0.8.html">v0.0.8 operator guide</a>.</p>
+      <p>Registration verifies the deployed endpoint. See <a href="./sandboxfile.html#cloudflare">Worker recipes</a> for project build inputs.</p>
     </section>
   </main>
-
   <footer>
     <a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a>
-    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Release assets</a>
+    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a>
   </footer>
+  <script>
+    const releaseSections = new Set(["accounts", "accounts-title", "cleanup", "cleanup-title", "control", "deployment", "deployment-title", "generic-cloudflare", "generic-cloudflare-title", "guest", "guest-title", "kernel", "kernel-title", "preview", "protected", "protected-title", "same-host", "same-host-title", "source", "source-title", "tasks", "tasks-title", "turn", "turn-title"]);
+    const section = window.location.hash.slice(1);
+    if (releaseSections.has(section)) {
+      window.location.replace("./release-v0.0.8.html" + window.location.hash);
+    }
+  </script>
 </body>
 </html>
