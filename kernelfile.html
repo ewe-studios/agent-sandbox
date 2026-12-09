@@ -68,6 +68,11 @@ PROFILE firecracker</code></pre>
       <pre><code>ewe_sandbox create --host baremetal --name hello --driver firecracker \
   --image hello --kernel /srv/sandbox/hello/builds/amd64/vmlinux</code></pre>
     </section>
+    <section id="release-kernels" aria-labelledby="release-kernels-title">
+      <h2 id="release-kernels-title">Preview kernel names</h2>
+      <p>The staged catalog provides <code>ewe/linux-kernel:6.1.155</code> for Firecracker and <code>ewe/linux-kernel:6.12.62</code> for libkrun. Install the catalog on the execution host before you select a name.</p>
+      <p>Follow the <a href="./#release-assets">staged Firecracker workflow</a> for direct install, create, execute, and stop commands.</p>
+    </section>
   </main>
   <footer>
     <a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a>

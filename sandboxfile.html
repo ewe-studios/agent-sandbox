@@ -71,6 +71,15 @@ ewe_sandbox run --image hello -- /usr/local/bin/hello</code></pre>
       <p>The preview also exports <code>builds/guest.ext4</code>, <code>builds/guest.json</code>, and <code>builds/guest.sha256</code>. Use a matching architecture.</p>
     </section>
 
+    <section id="release-base" aria-labelledby="release-base-title">
+      <h2 id="release-base-title">Reuse an installed preview image</h2>
+      <p>After you <a href="./#release-assets">install the staged Alpine image</a>, use it as a local base. Build on the execution host.</p>
+      <pre><code>FROM image:ewe/alpine:3.22.8
+ENV PROOF=release-namespace</code></pre>
+      <pre><code>ewe_sandbox image build --tag alpine-derived .</code></pre>
+      <p>The build prints <code>alpine-derived</code>. Use that local tag for subsequent sandboxes.</p>
+    </section>
+
     <section id="docker" aria-labelledby="docker-title">
       <h2 id="docker-title">Use Docker</h2>
       <p><code>FROM docker:</code> imports a Docker Engine image as the base of a sandbox image. The Docker driver starts a Docker Engine image directly.</p>

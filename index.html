@@ -97,6 +97,21 @@ ewe_sandbox stop --host baremetal --name vm-demo --require-clean</code></pre>
       <p>Use the <a href="./kernelfile.html#use-kernel">custom kernel example</a> to select a built kernel and image.</p>
     </section>
 
+    <section id="release-assets" aria-labelledby="release-assets-title">
+      <h2 id="release-assets-title">Use the preview guest and kernel</h2>
+      <p>Use this workflow if you have a matching preview operator and its staged catalog. The public v0.0.8 installer uses its own defaults.</p>
+      <p>On the Linux execution host, replace the example catalog path with the staged catalog file. Keep the matching archives and checksums beside it.</p>
+      <pre><code>ewe_sandbox install --driver firecracker \
+  --release-catalog /srv/sandbox-release/sandbox-release-catalog.json</code></pre>
+      <p>From the registered client, select the Alpine guest and Firecracker kernel by version.</p>
+      <pre><code>ewe_sandbox create --host baremetal --name alpine-demo --driver firecracker \
+  --image ewe/alpine:3.22.8 --kernel-name ewe/linux-kernel:6.1.155
+ewe_sandbox exec --host baremetal --name alpine-demo -- /bin/uname -r
+ewe_sandbox exec --host baremetal --name alpine-demo -- /bin/cat /etc/alpine-release
+ewe_sandbox stop --host baremetal --name alpine-demo --require-clean</code></pre>
+      <p>The guest reports Linux <code>6.1.155</code> and Alpine <code>3.22.8</code>.</p>
+    </section>
+
     <section class="guide-group" id="build" aria-labelledby="build-title">
       <h2 id="build-title">Kernels and images</h2>
       <p>A <a href="./sandboxfile.html">Sandboxfile</a> adds your files to a base image. Use it for an ordinary program or an agent.</p>
