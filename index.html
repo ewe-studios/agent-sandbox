@@ -37,8 +37,8 @@
       <pre><code>curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash</code></pre>
       <p>Open a new terminal if your current shell cannot find the command.</p>
       <p class="preview" id="host-preview-build"><strong>Operator preview.</strong> The named-host and project commands below use a preview <code>ewe_sandbox</code> build. The public stable installer does not provide this build.</p>
-      <p>If you have the matching preview package, run <code>ewe_sandbox install</code> on each execution host. The command sets up the tools and guest for that host. Complete the <a href="./release-v0.0.8.html#install">v0.0.8 guide</a> if you use the stable package.</p>
-      <p><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a> · <a href="https://github.com/ewe-studios/ewe_platform/tree/49c6c0aa723018f39ec01ff96cc48ca679a1ee01">Preview source</a></p>
+      <p>If you have the matching preview package, run <code>ewe_sandbox install</code> on each execution host. For a Docker-only host, use <code>ewe_sandbox install --driver docker</code>. Fresh installations store sandbox data under <code>$HOME/config/ewe_sandbox</code>. Follow the <a href="./release-v0.0.8.html#install">v0.0.8 guide</a> if you use the stable package.</p>
+      <p><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a> · <a href="https://github.com/ewe-studios/ewe_platform/tree/dbb9c4415694cda6f834c670a4c44ab4a8b594ed">Preview source</a></p>
     </section>
 
     <section id="local" aria-labelledby="local-title">
@@ -61,9 +61,14 @@
     <section class="guide-group" id="host-setup" aria-labelledby="host-setup-title">
       <h2 id="host-setup-title">Register bare-metal and VPS hosts</h2>
       <p>A bare-metal server or virtual private server (VPS) can run the Linux control plane. For Firecracker, use a host with Kernel-based Virtual Machine (KVM) access. Check that your VPS provider exposes it.</p>
-      <p id="managed-enrollment"><strong>On each Linux host.</strong> Use the operator preview. Replace the example address with the address clients use. Keep the service running and limit firewall access to your client.</p>
-      <pre><code>ewe_sandbox serve --listen tcp:192.0.2.24:7070</code></pre>
-      <p>The listen address belongs to the host. When clients use a different address, set <code>--endpoint</code> to their HTTPS origin.</p>
+      <p id="managed-enrollment"><strong>On each Linux host.</strong> Start one preview control plane and limit firewall access to your client.</p>
+      <pre><code>ewe_sandbox serve --address 0.0.0.0 --port 7070 \
+  --endpoint https://192.0.2.24:7070</code></pre>
+      <p><code>0.0.0.0</code> binds the listener on every IPv4 interface. Replace the example HTTPS origin with the address clients reach. Use that origin in the invitation.</p>
+      <p>Omit <code>--driver</code> to use the host's enabled drivers. To restrict a listener to one driver, choose one of these commands.</p>
+      <pre><code>ewe_sandbox serve --address 0.0.0.0 --port 7070 --driver docker
+ewe_sandbox serve --address 0.0.0.0 --port 7070 --driver firecracker</code></pre>
+      <p>Set <code>--endpoint</code> when the host cannot select one reachable address. A restricted listener accepts only that driver.</p>
       <p><strong>On the client.</strong> Use the host's Secure Shell (SSH) administration account. Replace the two example destinations and addresses with your own. The remote command and listener must use the same host account.</p>
       <pre><code>ssh -T operator@baremetal.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoint https://192.0.2.24:7070' |
   ewe_sandbox hosts add https baremetal
@@ -72,7 +77,7 @@ ssh -T operator@vps.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoin
   ewe_sandbox hosts add https vps</code></pre>
       <p>The default invitation expires in ten minutes and permits one enrollment. The pipe transfers it on standard input. Keep invitations out of command arguments, logs, and messages.</p>
       <p>Mutual Transport Layer Security (mTLS) verifies both ends. The client saves its certificate and host registration. A new terminal can reconnect with <code>ewe_sandbox list --host baremetal</code>.</p>
-      <p id="host-bearer">For independently managed certificates, use the <a href="https://github.com/ewe-studios/ewe_platform/blob/49c6c0aa723018f39ec01ff96cc48ca679a1ee01/docs/sandbox.md#supply-a-server-certificate-and-bearer-token">explicit certificate and bearer token option</a>.</p>
+      <p id="host-bearer">For independently managed certificates, use the <a href="https://github.com/ewe-studios/ewe_platform/blob/dbb9c4415694cda6f834c670a4c44ab4a8b594ed/docs/sandbox.md#supply-a-server-certificate-and-bearer-token">explicit certificate and bearer token option</a>.</p>
     </section>
 
     <section id="docker" aria-labelledby="docker-title">
