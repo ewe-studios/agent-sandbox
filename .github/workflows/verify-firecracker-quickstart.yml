@@ -56,27 +56,26 @@ jobs:
           mkdir -p "$HOME"
           curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash
           export PATH="$HOME/.local/bin:$PATH"
-          agent_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello |
-            tee "$RUNNER_TEMP/docker-reply"
-          grep -Fx hello "$RUNNER_TEMP/docker-reply"
-          agent_sandbox doctor --driver-order firecracker | tee "$RUNNER_TEMP/doctor"
+          ewe_sandbox --help
+          ewe_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello | grep -Fx hello
+          ewe_sandbox doctor --driver firecracker | tee "$RUNNER_TEMP/doctor"
           grep -Fx 'firecracker: ok' "$RUNNER_TEMP/doctor"
-          agent_sandbox run --driver firecracker -- /bin/echo 'Hello from a Firecracker guest.' |
-            tee "$RUNNER_TEMP/reply"
-          grep -Fx 'Hello from a Firecracker guest.' "$RUNNER_TEMP/reply"
-          python3 - "$RUNNER_TEMP/guide-program.sh" <<'PYTHON'
+          project="$RUNNER_TEMP/project"
+          mkdir -p "$project"
+          python3 - "$project" <<'PYTHON'
           from html import unescape
           from pathlib import Path
-          from re import search, S
+          from re import findall, S
           import sys
 
-          page = Path("release-v0.0.8.html").read_text()
-          guest = page.split('<section id="guest"', 1)[1].split('</section>', 1)[0]
-          command = search(r"<pre><code>(.*?)</code></pre>", guest, S)[1]
-          Path(sys.argv[1]).write_text(unescape(command) + "\n")
+          section = Path("sandboxfile.html").read_text().split('<section id="author"', 1)[1].split("</section>", 1)[0]
+          recipe, program, *_ = findall(r"<pre><code>(.*?)</code></pre>", section, S)
+          project = Path(sys.argv[1])
+          (project / "Sandboxfile").write_text(unescape(recipe) + "\n")
+          (project / "hello.sh").write_text(unescape(program) + "\n")
           PYTHON
-          (
-            cd "$RUNNER_TEMP"
-            bash -e "$RUNNER_TEMP/guide-program.sh"
-          ) | tee "$RUNNER_TEMP/program"
-          grep -Fx 'Hello from your program.' "$RUNNER_TEMP/program"
+          cd "$project"
+          ewe_sandbox image build --tag guide-program .
+          ewe_sandbox run --driver firecracker --image guide-program \
+            --kernel-name ewe/linux-kernel:6.1.155 -- /usr/local/bin/hello |
+            grep -Fx 'Hello from the sandbox.'

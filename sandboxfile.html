@@ -34,7 +34,7 @@
       <h2 id="author-title">Author a project</h2>
       <p>Save <code>Sandboxfile</code> in the project directory. Start with one <code>FROM</code> instruction.</p>
       <p><strong>Sandboxfile</strong></p>
-      <pre><code>FROM alpine:3.22
+      <pre><code>FROM image:ewe/alpine:3.22.8
 ADD --mode 0755 hello.sh /usr/local/bin/hello
 CMD ["/usr/local/bin/hello"]</code></pre>
       <p><strong>hello.sh</strong></p>
@@ -42,7 +42,6 @@ CMD ["/usr/local/bin/hello"]</code></pre>
 printf '%s\n' 'Hello from the sandbox.'</code></pre>
       <p><code>ADD</code> reads a file from the project and writes it into the image. <code>CMD</code> records the intended command in the image manifest.</p>
       <p>Supply the program after <code>--</code> when you use <code>ewe_sandbox run</code> or <code>exec</code>. Creating a sandbox starts the control service.</p>
-      <p>Use a matching preview operator and guest for <code>ADD</code>. The stable v0.0.8 guest has an <a href="https://github.com/ewe-studios/ewe_platform/issues/1666">ADD limitation</a>.</p>
     </section>
 
     <section id="bases" aria-labelledby="bases-title">
@@ -68,12 +67,12 @@ printf '%s\n' 'Hello from the sandbox.'</code></pre>
       <p>On a supported build host, run these commands from the directory that holds both files.</p>
       <pre><code>ewe_sandbox image build --tag hello .
 ewe_sandbox run --image hello -- /usr/local/bin/hello</code></pre>
-      <p>The preview also exports <code>builds/guest.ext4</code>, <code>builds/guest.json</code>, and <code>builds/guest.sha256</code>. Use a matching architecture.</p>
+      <p>The build also exports <code>builds/guest.ext4</code>, <code>builds/guest.json</code>, and <code>builds/guest.sha256</code>. Use a matching architecture.</p>
     </section>
 
     <section id="release-base" aria-labelledby="release-base-title">
-      <h2 id="release-base-title">Reuse an installed preview image</h2>
-      <p>After you <a href="./#release-assets">install the staged Alpine image</a>, use it as a local base. Build on the execution host.</p>
+      <h2 id="release-base-title">Reuse the installed Alpine image</h2>
+      <p>After you <a href="./#release-assets">install the released Alpine image</a>, use it as a local base. Build on the execution host.</p>
       <pre><code>FROM image:ewe/alpine:3.22.8
 ENV PROOF=release-namespace</code></pre>
       <pre><code>ewe_sandbox image build --tag alpine-derived .</code></pre>
@@ -101,13 +100,13 @@ ewe_sandbox run --driver docker --image hello-docker -- /usr/local/bin/hello</co
     <section id="cloudflare" aria-labelledby="cloudflare-title">
       <h2 id="cloudflare-title">Use Cloudflare</h2>
       <p>Cloudflare uses a Worker control plane and a Linux container image. Build the program into a compatible Linux container image and prepare the Worker bundle.</p>
-      <p>The preview Sandboxfile parser recognizes <code>FROM ewe/Cloudflare:&lt;version&gt;</code> and <code>FROM Cloudflare/wrangler:&lt;version&gt;</code> for pinned Worker toolchains. These selectors are for Worker projects, separate from guest filesystem bases.</p>
+      <p>Sandboxfile supports <code>FROM ewe/Cloudflare:&lt;version&gt;</code> and <code>FROM Cloudflare/wrangler:&lt;version&gt;</code> for pinned Worker toolchains. These selectors are for Worker projects, separate from guest filesystem bases.</p>
       <p>Use the <a href="./#cloudflare">Cloudflare setup guide</a> to provision and register the actual control-plane endpoint. A native <code>guest.ext4</code> cannot be deployed as a Cloudflare container.</p>
     </section>
   </main>
   <footer>
     <a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a>
-    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a>
+    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.9">Stable release assets</a>
   </footer>
 </body>
 </html>

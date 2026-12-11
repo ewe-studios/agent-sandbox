@@ -31,14 +31,14 @@
       </nav>
     </div>
     <section id="install" aria-labelledby="install-title">
-      <h2 id="install-title">Install Agent Sandbox</h2>
+      <h2 id="install-title">Install ewe_sandbox</h2>
       <p>Install the command on your client and on each Linux execution host.</p>
-      <p><strong>Current stable release v0.0.8.</strong> The public installer provides <code>agent_sandbox</code>. Use Bash, curl, and Python 3.</p>
+      <p><strong>Stable release v0.0.9.</strong> The installer downloads <code>ewe_sandbox</code> and prepares the runtime on the execution host. Use Bash, curl, and Python 3.</p>
       <pre><code>curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh | bash</code></pre>
-      <p>Open a new terminal if your current shell cannot find the command.</p>
-      <p class="preview" id="host-preview-build"><strong>Operator preview.</strong> The named-host and project commands below use a preview <code>ewe_sandbox</code> build. The public stable installer does not provide this build.</p>
-      <p>If you have the matching preview package, run <code>ewe_sandbox install</code> on each execution host. For a Docker-only host, use <code>ewe_sandbox install --driver docker</code>. Fresh installations store sandbox data under <code>$HOME/config/ewe_sandbox</code>. Follow the <a href="./release-v0.0.8.html#install">v0.0.8 guide</a> if you use the stable package.</p>
-      <p><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a> · <a href="https://github.com/ewe-studios/ewe_platform/tree/8d2b06e2aaf63900e83d39d88fe4c2bd47492ba8">Preview source</a></p>
+      <p>Open a new terminal and check the installed command.</p>
+      <pre><code>ewe_sandbox --help</code></pre>
+      <p>To prepare only Docker on an execution host, run <code>ewe_sandbox install --driver docker</code>.</p>
+      <p><a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.9">Stable release assets</a> · <a href="./release-v0.0.8.html">Previous release guide</a></p>
     </section>
 
     <section id="local" aria-labelledby="local-title">
@@ -54,14 +54,14 @@
           <tr><th scope="row"><code>host</code></th><td>A named process on a supported Linux control plane. It uses the host account's permissions.</td></tr>
         </tbody>
       </table>
-      <p>Use the preview operator on a Linux host with Docker Engine. Run from a terminal on that host.</p>
+      <p>Use the operator on a Linux host with Docker Engine. Run from a terminal on that host.</p>
       <pre><code>ewe_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello</code></pre>
     </section>
 
     <section class="guide-group" id="host-setup" aria-labelledby="host-setup-title">
       <h2 id="host-setup-title">Register bare-metal and VPS hosts</h2>
       <p>A bare-metal server or virtual private server (VPS) can run the Linux control plane. For Firecracker, use a host with Kernel-based Virtual Machine (KVM) access. Check that your VPS provider exposes it.</p>
-      <p id="managed-enrollment"><strong>On each Linux host.</strong> Start one preview control plane and limit firewall access to your client.</p>
+      <p id="managed-enrollment"><strong>On each Linux host.</strong> Start the control plane and limit firewall access to your client.</p>
       <pre><code>ewe_sandbox serve --address 0.0.0.0 --port 7070 \
   --endpoint https://192.0.2.24:7070</code></pre>
       <p><code>0.0.0.0</code> binds the listener on every IPv4 interface. Replace the example HTTPS origin with the address clients reach. Use that origin in the invitation.</p>
@@ -77,7 +77,7 @@ ssh -T operator@vps.example.com '"$HOME/.local/bin/ewe_sandbox" invite --endpoin
   ewe_sandbox hosts add vps</code></pre>
       <p>The default invitation expires in ten minutes and permits one enrollment. The pipe transfers it on standard input. Keep invitations out of command arguments, logs, and messages.</p>
       <p>Mutual Transport Layer Security (mTLS) verifies both ends. The client saves its certificate and host registration. A new terminal can reconnect with <code>ewe_sandbox list --host baremetal</code>.</p>
-      <p id="host-bearer">For independently managed certificates, use the <a href="https://github.com/ewe-studios/ewe_platform/blob/8d2b06e2aaf63900e83d39d88fe4c2bd47492ba8/docs/sandbox.md#supply-a-server-certificate-and-bearer-token">explicit certificate and bearer token option</a>.</p>
+      <p id="host-bearer">For independently managed certificates, use the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.9/docs/sandbox.md#supply-a-server-certificate-and-bearer-token">explicit certificate and bearer token option</a>.</p>
       <pre><code>ewe_sandbox hosts add https baremetal-bearer --endpoint https://192.0.2.24:7070 \
   --ca-file ./host-ca.pem --token-file ./caller.token</code></pre>
     </section>
@@ -100,11 +100,9 @@ ewe_sandbox stop --host baremetal --name vm-demo --require-clean</code></pre>
     </section>
 
     <section id="release-assets" aria-labelledby="release-assets-title">
-      <h2 id="release-assets-title">Use the preview guest and kernel</h2>
-      <p>Use this workflow if you have a matching preview operator and its staged catalog. The public v0.0.8 installer uses its own defaults.</p>
-      <p>On the Linux execution host, replace the example catalog path with the staged catalog file. Keep the matching archives and checksums beside it.</p>
-      <pre><code>ewe_sandbox install --driver firecracker \
-  --release-catalog /srv/sandbox-release/sandbox-release-catalog.json</code></pre>
+      <h2 id="release-assets-title">Install the Alpine guest and Linux kernel</h2>
+      <p>Run this command on the execution host to install the matching guest and kernel from the release.</p>
+      <pre><code>ewe_sandbox install --driver firecracker</code></pre>
       <p>From the registered client, select the Alpine guest and Firecracker kernel by version.</p>
       <pre><code>ewe_sandbox create --host baremetal --name alpine-demo --driver firecracker \
   --image ewe/alpine:3.22.8 --kernel-name ewe/linux-kernel:6.1.155
@@ -134,7 +132,7 @@ CMD ["python3", "/app/agent.py"]</code></pre>
 
     <section class="guide-group" id="cloudflare" aria-labelledby="cloudflare-title">
       <h2 id="cloudflare-title">Connect a Cloudflare control plane</h2>
-      <p><strong>Provision the service.</strong> Set up a Cloudflare account with Workers and Containers enabled. Publishing needs account deployment credentials and prepared Worker and guest artifacts. Follow the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.8/infrastructure/sandbox_worker/README.md#deploy">Worker provisioning guide</a>.</p>
+      <p><strong>Provision the service.</strong> Set up a Cloudflare account with Workers and Containers enabled. Publishing needs account deployment credentials and prepared Worker and guest artifacts. Follow the <a href="https://github.com/ewe-studios/ewe_platform/blob/agent_sandbox-v0.0.9/infrastructure/sandbox_worker/README.md#deploy">Worker provisioning guide</a>.</p>
       <p><strong>Register the deployed service.</strong> Use the Worker’s actual Hypertext Transfer Protocol Secure (HTTPS) endpoint and a private sandbox caller token file. The caller token is separate from the Cloudflare account credential.</p>
       <pre><code>ewe_sandbox hosts add cloudflare edge \
   --endpoint https://sandbox.example.com --token-file ./sandbox-caller.token
@@ -144,7 +142,7 @@ ewe_sandbox list --host edge</code></pre>
   </main>
   <footer>
     <a href="https://github.com/ewe-studios/agent-sandbox">Guide source</a>
-    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.8">Stable release assets</a>
+    <a href="https://github.com/ewe-studios/ewe_platform/releases/tag/agent_sandbox-v0.0.9">Stable release assets</a>
   </footer>
   <script>
     const releaseSections = new Set(["accounts", "accounts-title", "cleanup", "cleanup-title", "control", "deployment", "deployment-title", "generic-cloudflare", "generic-cloudflare-title", "guest", "guest-title", "kernel", "kernel-title", "preview", "protected", "protected-title", "same-host", "same-host-title", "source", "source-title", "tasks", "tasks-title", "turn", "turn-title"]);
