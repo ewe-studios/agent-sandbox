@@ -58,7 +58,23 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           ewe_sandbox --help
           ewe_sandbox run --driver docker --image alpine:3.22 -- /bin/echo hello | grep -Fx hello
-          ewe_sandbox doctor --driver firecracker | tee "$RUNNER_TEMP/doctor"
+          jail=$(sudo mktemp -d /var/lib/ewe-guide.XXXXXXXX)
+          group="ewe-guide.${jail##*.}"
+          sudo mkdir "/sys/fs/cgroup/$group"
+          trap 'sudo rmdir "/sys/fs/cgroup/$group"; sudo rm -rf -- "$jail"' EXIT
+          sudo chmod 0755 "$jail"
+          sudo install -d -m 0700 "$jail/home" "$jail/jail"
+          printf '+cpu +memory +pids\n' | sudo tee "/sys/fs/cgroup/$group/cgroup.subtree_control"
+          curl -fsSL https://ewe-studios.github.io/agent-sandbox/install-release.sh |
+            sudo env HOME="$jail/home" SHELL=/bin/bash bash -s -- --download-only
+          sandbox() {
+            sudo env HOME="$jail/home" EWE_SANDBOX_JAIL_ROOT="$jail/jail" \
+              EWE_SANDBOX_JAIL_CGROUP="$group" EWE_SANDBOX_JAIL_FIRST_ID=65240 \
+              EWE_SANDBOX_JAIL_ID_COUNT=4 EWE_SANDBOX_JAIL_MEMORY_OVERHEAD_MIB=96 \
+              EWE_SANDBOX_JAIL_TASKS_MAX=32 "$jail/home/.local/bin/ewe_sandbox" "$@"
+          }
+          sandbox install --driver firecracker
+          sandbox doctor --driver firecracker | tee "$RUNNER_TEMP/doctor"
           grep -Fx 'firecracker: ok' "$RUNNER_TEMP/doctor"
           project="$RUNNER_TEMP/project"
           mkdir -p "$project"
@@ -75,7 +91,7 @@ jobs:
           (project / "hello.sh").write_text(unescape(program) + "\n")
           PYTHON
           cd "$project"
-          ewe_sandbox image build --tag guide-program .
-          ewe_sandbox run --driver firecracker --image guide-program \
+          sandbox image build --tag guide-program .
+          sandbox run --driver firecracker --image guide-program \
             --kernel-name ewe/linux-kernel:6.1.155 -- /usr/local/bin/hello |
             grep -Fx 'Hello from the sandbox.'

@@ -92,7 +92,7 @@ ewe_sandbox stop --host baremetal --name docker-demo --require-clean</code></pre
 
     <section id="sample" aria-labelledby="firecracker-title">
       <h2 id="firecracker-title">Firecracker</h2>
-      <p>Use a Linux host with Kernel-based Virtual Machine (KVM) access. This example starts its default guest.</p>
+      <p>Use a Linux host with Kernel-based Virtual Machine (KVM) access. The default Firecracker driver uses the Linux jailer. An administrator must install the operator in a protected directory and authorize the control plane to create jails. The enrolled client needs no administrative access.</p>
       <pre><code>ewe_sandbox create --host baremetal --name vm-demo --driver firecracker
 ewe_sandbox exec --host baremetal --name vm-demo -- /bin/echo hello
 ewe_sandbox stop --host baremetal --name vm-demo --require-clean</code></pre>
